@@ -1,0 +1,111 @@
+"""FastAPI application entry point for the Vendor Onboarding API."""
+
+from __future__ import annotations
+
+import logging
+import time
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.api.health import router as health_router
+from app.config import get_settings
+from app.logging_setup import configure_logging, redact_text
+from app.schemas.errors import error_payload
+
+logger = logging.getLogger("app.main")
+
+
+def _http_error_code(status_code: int) -> str:
+    mapping = {
+        400: "BAD_REQUEST",
+        401: "UNAUTHORIZED",
+        403: "FORBIDDEN",
+        404: "NOT_FOUND",
+        405: "METHOD_NOT_ALLOWED",
+        409: "CONFLICT",
+        422: "VALIDATION_ERROR",
+        429: "RATE_LIMITED",
+        500: "INTERNAL_ERROR",
+        503: "SERVICE_UNAVAILABLE",
+    }
+    return mapping.get(status_code, "HTTP_ERROR")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    configure_logging(settings.log_level)
+
+    app = FastAPI(
+        title="Vendor Onboarding AI",
+        version="0.2.0",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        openapi_url="/openapi.json",
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def log_requests(request: Request, call_next):  # type: ignore[no-untyped-def]
+        started = time.perf_counter()
+        response = await call_next(request)
+        elapsed_ms = int((time.perf_counter() - started) * 1000)
+        logger.info(
+            "request method=%s path=%s status=%s duration_ms=%s",
+            request.method,
+            redact_text(request.url.path),
+            response.status_code,
+            elapsed_ms,
+        )
+        return response
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        message = exc.detail if isinstance(exc.detail, str) else "Request failed."
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=error_payload(_http_error_code(exc.status_code), message),
+        )
+
+    @app.exception_handler(HTTPException)
+    async def fastapi_http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+        message = exc.detail if isinstance(exc.detail, str) else "Request failed."
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=error_payload(_http_error_code(exc.status_code), message),
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        details: dict[str, Any] = {"errors": exc.errors()}
+        return JSONResponse(
+            status_code=422,
+            content=error_payload("VALIDATION_ERROR", "Request validation failed.", details),
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("unhandled_error class=%s", exc.__class__.__name__)
+        return JSONResponse(
+            status_code=500,
+            content=error_payload("INTERNAL_ERROR", "An unexpected error occurred."),
+        )
+
+    app.include_router(health_router)
+    return app
+
+
+app = create_app()

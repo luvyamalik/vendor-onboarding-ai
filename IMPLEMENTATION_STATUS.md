@@ -3,8 +3,8 @@
 Live progress tracker. Update this file after every phase or implementation session.
 
 **Last updated:** 2026-12-27  
-**Current assigned phase:** Phase 1 — Database and Data Architecture.  
-**Repository state:** Phase 1 schema is applied and seeded on the Supabase database. No API, worker, OCR, or frontend exists.
+**Current assigned phase:** Phase 2 — Backend Foundation and API.  
+**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. No auth, worker, OCR, or frontend exists.
 
 Status values: `Not Started` / `In Progress` / `Blocked` / `Completed`
 
@@ -18,7 +18,7 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 |---|---|---|
 | 0 | Codebase Audit and Technical Baseline | Completed |
 | 1 | Database and Data Architecture | Completed |
-| 2 | Backend Foundation and API | Not Started |
+| 2 | Backend Foundation and API | Completed |
 | 3 | Authentication and Authorization | Not Started |
 | 4 | Document Upload and Storage | Not Started |
 | 5 | OCR and Document Extraction | Not Started |
@@ -29,7 +29,7 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 10 | Security, Monitoring and Production Deployment | Not Started |
 | 11 | End-to-End Testing and Production Release | Not Started |
 
-Phase 1 is Completed. Migrations `001`–`015` were applied, demo seed data is present, and live constraint and audit tests passed. Phase 2 has not been started.
+Phase 2 is Completed. The FastAPI foundation boots locally, `/api/health` reports a real database ping, and foundation tests passed. Phase 3 has not been started.
 
 ---
 
@@ -58,16 +58,21 @@ Present after Phase 1 live apply:
 - Applied schema on Supabase host `db.vobhdrkxjsuufhzojnlw.supabase.co`, database `postgres`
 - Seeded demo users and Apex `vendor_master`
 
+Present after Phase 2:
+
+- FastAPI foundation in `backend/app/`
+- Phase 2 foundation pins in `backend/requirements.txt`
+
 Not present:
 
 - `frontend/`
 - `demo-docs/`
-- FastAPI app, worker, OCR, Docker, README
-- Full application `requirements.txt`
+- Worker, OCR, Docker, root README
+- Full application `requirements.txt` with later-phase packages
 
 `backend/.env` exists locally and is gitignored. Secret values are not recorded here.
 
-Readiness: **not ready for feature demo**. Phase 1 database foundation is in place. Phase 2 has not been assigned.
+Readiness: **not ready for feature demo**. Phase 2 API foundation is in place. Phase 3 has not been assigned.
 
 ---
 
@@ -148,7 +153,7 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 | Known issues | `seed_demo.py` and `test_schema_live.py` read `DATABASE_URL` from the process environment and do not load `backend/.env` themselves. Live seed and tests were run after loading `backend/.env`. Re-applying migrations on this non-empty schema will fail. |
 | Tests executed and results | Migrations applied in order: PASS. Schema verification of 12 tables, foreign keys, indexes, unique constraints, and audit triggers: PASS. Seed verification of three demo users and Apex master: PASS. Live tests: 14/14 PASS, including duplicate version, duplicate PAN/GSTIN/CIN, allowed duplicate bank account, audit UPDATE/DELETE rejection, and second active job rejection. |
 | Files created or modified | Updated `TEST_RESULTS.md`, `IMPLEMENTATION_STATUS.md`, Phase 1 `README.md`, `APPLY.md`, and `phases/README.md`. Database objects were created by the existing migration and seed scripts. `ARCHITECTURE.md` was not modified. `backend/.env` remains local and untracked. |
-| Dependencies or blockers | None for Phase 1. Phase 2 has not been assigned. |
+| Dependencies or blockers | None for Phase 1. Phase 2 is Completed. |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -157,13 +162,13 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 
 | Field | Value |
 |---|---|
-| Status | Not Started |
-| Tasks completed | None |
-| Tasks pending | FastAPI skeleton; config; structured errors; logging; health checks; OpenAPI |
-| Known issues | No backend exists |
-| Tests executed and results | None |
-| Files created or modified | None |
-| Dependencies or blockers | Phase 1 is Completed. User has not assigned Phase 2. |
+| Status | Completed |
+| Tasks completed | FastAPI skeleton; config loading from `backend/.env`; Postgres ping; structured errors; redacting request logs; `/api/health`; OpenAPI docs; CORS allowlist; foundation tests |
+| Tasks pending | None for Phase 2 |
+| Known issues | Tesseract and storage health remain `not_checked` until Phases 5 and 4. `CORS_ORIGINS` must be set before a browser frontend can call the API. Starlette TestClient warns that `httpx` is deprecated in favour of `httpx2`; tests still passed with `httpx==0.28.1`. |
+| Tests executed and results | `python -m unittest backend.tests.test_foundation -v`: 8/8 PASS. Live uvicorn smoke test: `/api/health` 200 with real DB ok; `/docs` and `/openapi.json` 200; unknown route 404 structured error. |
+| Files created or modified | `backend/app/*`; `backend/tests/*`; `backend/requirements.txt`; env examples; Phase 2 README and TEST_RESULTS.md; this status file; `phases/README.md`. Phase 1 migrations were not modified. `ARCHITECTURE.md` was not modified. |
+| Dependencies or blockers | None for Phase 2. Phase 3 has not been assigned. |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -178,7 +183,7 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 | Known issues | No auth implementation exists |
 | Tests executed and results | None |
 | Files created or modified | None |
-| Dependencies or blockers | Phases 1–2 incomplete |
+| Dependencies or blockers | Phases 1–2 are Completed. User has not assigned Phase 3. |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -441,14 +446,24 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 - Did not modify `ARCHITECTURE.md`. Did not start Phase 2. Did not print credentials.
 - Phase 1 marked Completed.
 
+### 2026-12-27 — Phase 2 backend foundation
+
+- Confirmed Phase 1 is Completed and the Git working tree was clean.
+- Verified FastAPI foundation packages on Python 3.13.3 and pinned them in `backend/requirements.txt`.
+- Implemented config, database ping, structured errors, redacting logs, `/api/health`, OpenAPI, and CORS.
+- Foundation tests: 8/8 PASS. Live health smoke test returned database `ok`.
+- Did not implement auth, uploads, OCR, Groq, worker, or frontend.
+- Did not modify `ARCHITECTURE.md` or Phase 1 migrations.
+- Phase 2 marked Completed. Stopped before Phase 3.
+
 ---
 
 ## Open decisions
 
 1. `ARCHITECTURE.md` section 14 still describes a three-day calendar. Confirm that day-to-day execution now follows the 12-phase roadmap.
 2. Confirm whether Phase 10 should use a separate Render worker service or the architecture’s co-located worker fallback.
-3. Phase 1 live apply, seed, and constraint tests are complete. Phase 2 still requires explicit assignment.
+3. Phase 2 is complete. Phase 3 still requires explicit assignment.
 4. Initialise Git and create an initial commit. This remains outstanding; Phase 1 files were created after explicit assignment.
 5. Install Node.js LTS before Phase 8, Tesseract before Phase 5, and Docker before local Phase 10 image builds.
 6. Confirm Groq, Render, and Vercel credentials before Phases 5 and 10. Missing local credentials do not prove those accounts are absent.
-7. Verify Python package compatibility with Python 3.13.3 before finalising dependency pins.
+7. Phase 2 foundation pins were verified on Python 3.13.3. Later-phase packages still need the same compatibility check before they are pinned.
