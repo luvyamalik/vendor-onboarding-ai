@@ -10,11 +10,14 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.config import get_settings
 from app.logging_setup import configure_logging, redact_text
+from app.rate_limit import limiter, rate_limit_exceeded_handler
 from app.schemas.errors import error_payload
 
 logger = logging.getLogger("app.main")
@@ -29,11 +32,45 @@ def _http_error_code(status_code: int) -> str:
         405: "METHOD_NOT_ALLOWED",
         409: "CONFLICT",
         422: "VALIDATION_ERROR",
+        423: "ACCOUNT_LOCKED",
         429: "RATE_LIMITED",
         500: "INTERNAL_ERROR",
         503: "SERVICE_UNAVAILABLE",
     }
     return mapping.get(status_code, "HTTP_ERROR")
+
+
+def _http_exception_response(exc: StarletteHTTPException) -> JSONResponse:
+    details: dict[str, Any] = {}
+    if isinstance(exc.detail, dict) and "code" in exc.detail:
+        code = str(exc.detail.get("code") or _http_error_code(exc.status_code))
+        message = str(exc.detail.get("message") or "Request failed.")
+        raw_details = exc.detail.get("details")
+        if isinstance(raw_details, dict):
+            details = raw_details
+    else:
+        message = exc.detail if isinstance(exc.detail, str) else "Request failed."
+        code = _http_error_code(exc.status_code)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=error_payload(code, message, details),
+        headers=exc.headers,
+    )
+
+
+def _safe_validation_errors(errors: list[Any]) -> list[Any]:
+    cleaned: list[Any] = []
+    for item in errors:
+        if not isinstance(item, dict):
+            cleaned.append(item)
+            continue
+        entry = dict(item)
+        loc = entry.get("loc") or []
+        if any(str(part).lower() in {"password", "passwd", "token", "authorization"} for part in loc):
+            entry.pop("input", None)
+            entry.pop("ctx", None)
+        cleaned.append(entry)
+    return cleaned
 
 
 def create_app() -> FastAPI:
@@ -42,11 +79,13 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="Vendor Onboarding AI",
-        version="0.2.0",
+        version="0.3.0",
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
     )
+    app.state.limiter = limiter
+    app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 
     app.add_middleware(
         CORSMiddleware,
@@ -72,25 +111,17 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(StarletteHTTPException)
     async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        message = exc.detail if isinstance(exc.detail, str) else "Request failed."
-        return JSONResponse(
-            status_code=exc.status_code,
-            content=error_payload(_http_error_code(exc.status_code), message),
-        )
+        return _http_exception_response(exc)
 
     @app.exception_handler(HTTPException)
     async def fastapi_http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
-        message = exc.detail if isinstance(exc.detail, str) else "Request failed."
-        return JSONResponse(
-            status_code=exc.status_code,
-            content=error_payload(_http_error_code(exc.status_code), message),
-        )
+        return _http_exception_response(exc)
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        details: dict[str, Any] = {"errors": exc.errors()}
+        details: dict[str, Any] = {"errors": _safe_validation_errors(exc.errors())}
         return JSONResponse(
             status_code=422,
             content=error_payload("VALIDATION_ERROR", "Request validation failed.", details),
@@ -105,6 +136,7 @@ def create_app() -> FastAPI:
         )
 
     app.include_router(health_router)
+    app.include_router(auth_router)
     return app
 
 

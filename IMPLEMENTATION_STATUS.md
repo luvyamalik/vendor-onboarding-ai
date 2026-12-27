@@ -3,8 +3,8 @@
 Live progress tracker. Update this file after every phase or implementation session.
 
 **Last updated:** 2026-12-27  
-**Current assigned phase:** Phase 2 — Backend Foundation and API.  
-**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. No auth, worker, OCR, or frontend exists.
+**Current assigned phase:** Phase 3 — Authentication and Authorization.  
+**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. No worker, OCR, upload, or frontend exists.
 
 Status values: `Not Started` / `In Progress` / `Blocked` / `Completed`
 
@@ -19,7 +19,7 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 0 | Codebase Audit and Technical Baseline | Completed |
 | 1 | Database and Data Architecture | Completed |
 | 2 | Backend Foundation and API | Completed |
-| 3 | Authentication and Authorization | Not Started |
+| 3 | Authentication and Authorization | Completed |
 | 4 | Document Upload and Storage | Not Started |
 | 5 | OCR and Document Extraction | Not Started |
 | 6 | Validation and Decision Engine | Not Started |
@@ -29,7 +29,7 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 10 | Security, Monitoring and Production Deployment | Not Started |
 | 11 | End-to-End Testing and Production Release | Not Started |
 
-Phase 2 is Completed. The FastAPI foundation boots locally, `/api/health` reports a real database ping, and foundation tests passed. Phase 3 has not been started.
+Phase 3 is Completed. Seeded users can log in, JWT validation and role guards work, and Phase 2 plus Phase 3 tests passed. Phase 4 has not been started.
 
 ---
 
@@ -63,6 +63,12 @@ Present after Phase 2:
 - FastAPI foundation in `backend/app/`
 - Phase 2 foundation pins in `backend/requirements.txt`
 
+Present after Phase 3:
+
+- Auth modules `security.py`, `deps.py`, `rate_limit.py`, `api/auth.py`, `schemas/auth.py`
+- Auth tests in `backend/tests/test_auth.py`
+- Phase 3 pins for PyJWT, bcrypt, and SlowAPI
+
 Not present:
 
 - `frontend/`
@@ -70,9 +76,9 @@ Not present:
 - Worker, OCR, Docker, root README
 - Full application `requirements.txt` with later-phase packages
 
-`backend/.env` exists locally and is gitignored. Secret values are not recorded here.
+`backend/.env` exists locally and is gitignored. Secret values are not recorded here. Local `JWT_SECRET` is set and meets the Phase 3 length requirement.
 
-Readiness: **not ready for feature demo**. Phase 2 API foundation is in place. Phase 3 has not been assigned.
+Readiness: **not ready for feature demo**. Login APIs exist. Upload, OCR, worker, and portals are not implemented.
 
 ---
 
@@ -168,7 +174,7 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 | Known issues | Tesseract and storage health remain `not_checked` until Phases 5 and 4. `CORS_ORIGINS` must be set before a browser frontend can call the API. Starlette TestClient warns that `httpx` is deprecated in favour of `httpx2`; tests still passed with `httpx==0.28.1`. |
 | Tests executed and results | `python -m unittest backend.tests.test_foundation -v`: 8/8 PASS. Live uvicorn smoke test: `/api/health` 200 with real DB ok; `/docs` and `/openapi.json` 200; unknown route 404 structured error. |
 | Files created or modified | `backend/app/*`; `backend/tests/*`; `backend/requirements.txt`; env examples; Phase 2 README and TEST_RESULTS.md; this status file; `phases/README.md`. Phase 1 migrations were not modified. `ARCHITECTURE.md` was not modified. |
-| Dependencies or blockers | None for Phase 2. Phase 3 has not been assigned. |
+| Dependencies or blockers | None for Phase 2. Phase 3 is Completed. |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -177,13 +183,13 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 
 | Field | Value |
 |---|---|
-| Status | Not Started |
-| Tasks completed | None |
-| Tasks pending | Login/logout/me; JWT; role guards; login throttle; seeded users |
-| Known issues | No auth implementation exists |
-| Tests executed and results | None |
-| Files created or modified | None |
-| Dependencies or blockers | Phases 1–2 are Completed. User has not assigned Phase 3. |
+| Status | Completed |
+| Tasks completed | bcrypt verification against `users.password_hash`; login/logout/me; HS256 JWT; DB role revalidation; 5-attempt / 15-minute lockout; SlowAPI login limit; vendor/admin/ownership guards; seeded demo login |
+| Tasks pending | None for Phase 3 |
+| Known issues | Logout does not revoke JWTs server-side. SlowAPI state is in-process. `sessionStorage` XSS risk remains an MVP limitation for Phase 8. Login/logout audit events were not written because `audit_events.vendor_id` is required. Ctrl+C did not stop the normally started API during final verification. |
+| Tests executed and results | `python -m unittest backend.tests.test_foundation backend.tests.test_auth -v`: 24/24 PASS on re-run. Normal-start smoke from `backend/.env`: vendor login 200, admin login 200, vendor `/api/auth/me` 200, admin `/api/auth/me` 200, missing token 401, invalid token 401, expired token 401. Role guards remained 403/200 as expected in automated tests. |
+| Files created or modified | `backend/app/security.py`, `deps.py`, `rate_limit.py`, `api/auth.py`, `schemas/auth.py`; updated `main.py`, `config.py`, `requirements.txt`, env examples; `backend/tests/test_auth.py`; Phase 3 README and TEST_RESULTS.md; this status file; `phases/README.md`. `ARCHITECTURE.md` and Phase 1 migrations were not modified. |
+| Dependencies or blockers | None for Phase 3. Phase 4 has not been assigned. |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -198,7 +204,7 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 | Known issues | No storage integration exists |
 | Tests executed and results | None |
 | Files created or modified | None |
-| Dependencies or blockers | Phase 3 incomplete; Supabase Storage bucket not verified |
+| Dependencies or blockers | Phase 3 is Completed. User has not assigned Phase 4. Supabase Storage bucket not verified |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -456,14 +462,35 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 - Did not modify `ARCHITECTURE.md` or Phase 1 migrations.
 - Phase 2 marked Completed. Stopped before Phase 3.
 
+### 2026-12-27 — Phase 3 authentication and authorization
+
+- Confirmed Phase 2 is Completed and the Git working tree was clean.
+- Verified PyJWT 2.15.1, bcrypt 5.1.0, and SlowAPI 0.1.10 on Python 3.13.3 and pinned them.
+- Implemented login, logout, `/api/auth/me`, JWT validation, role guards, vendor ownership checks, lockout, and login rate limiting against the existing `users` table.
+- Phase 2 and Phase 3 tests: 24/24 PASS. Live login smoke checks passed with a process-only `JWT_SECRET`.
+- Isolated test users were removed. Demo users remained unlocked.
+- Did not modify `ARCHITECTURE.md` or Phase 1 migrations.
+- Did not start Phase 4.
+- Phase 3 marked Completed. Stopped before Phase 4.
+
+### 2026-12-27 — Phase 3 final authentication verification
+
+- Confirmed `JWT_SECRET` loads from local `backend/.env` and meets the 32-character minimum. The secret was not printed.
+- Confirmed `backend/.env` remains untracked and ignored by Git.
+- Started the API normally from `backend/.env` with no process-level secret override.
+- Vendor login 200, admin login 200, vendor and admin `/api/auth/me` 200, missing token 401, invalid token 401, expired token 401.
+- Re-ran Phase 2 and Phase 3 automated tests: 24/24 PASS, including vendor and admin role restrictions.
+- Ctrl+C did not stop the normally started API. The leftover process was stopped afterwards. Port 8000 was closed.
+- Did not start Phase 4.
+
 ---
 
 ## Open decisions
 
 1. `ARCHITECTURE.md` section 14 still describes a three-day calendar. Confirm that day-to-day execution now follows the 12-phase roadmap.
 2. Confirm whether Phase 10 should use a separate Render worker service or the architecture’s co-located worker fallback.
-3. Phase 2 is complete. Phase 3 still requires explicit assignment.
+3. Phase 3 is complete. Phase 4 still requires explicit assignment.
 4. Initialise Git and create an initial commit. This remains outstanding; Phase 1 files were created after explicit assignment.
 5. Install Node.js LTS before Phase 8, Tesseract before Phase 5, and Docker before local Phase 10 image builds.
 6. Confirm Groq, Render, and Vercel credentials before Phases 5 and 10. Missing local credentials do not prove those accounts are absent.
-7. Phase 2 foundation pins were verified on Python 3.13.3. Later-phase packages still need the same compatibility check before they are pinned.
+7. Phase 2 and Phase 3 pins were verified on Python 3.13.3. Later-phase packages still need the same compatibility check before they are pinned.

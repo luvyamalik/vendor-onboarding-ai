@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""
     supabase_storage_bucket: str = "vendor-docs"
     jwt_secret: str = ""
+    jwt_expire_minutes: int = 60
+    login_max_failed_attempts: int = 5
+    login_lockout_minutes: int = 15
+    login_rate_limit: str = "10/minute"
     audit_hash_key: str = ""
     groq_api_key: str = ""
     groq_model: str = "qwen/qwen3.8-27b"
@@ -64,6 +68,11 @@ class Settings(BaseSettings):
             "supabase_storage_bucket": self.supabase_storage_bucket,
             "extraction_mode": self.extraction_mode,
             "pdf_page_cap": self.pdf_page_cap,
+            "jwt_secret_set": bool(self.jwt_secret.strip()),
+            "jwt_expire_minutes": self.jwt_expire_minutes,
+            "login_max_failed_attempts": self.login_max_failed_attempts,
+            "login_lockout_minutes": self.login_lockout_minutes,
+            "login_rate_limit": self.login_rate_limit,
         }
 
 
