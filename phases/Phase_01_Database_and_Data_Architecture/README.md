@@ -1,8 +1,8 @@
 # Phase 01 — Database and Data Architecture
 
-**Status:** Blocked
+**Status:** Completed
 
-Migration files, seed assets, and offline validation are complete. The schema has **not** been applied to PostgreSQL or Supabase. Live constraint tests have **not** been executed.
+Migrations `001`–`015` are applied on the target Supabase database. Demo users and Apex `vendor_master` are seeded. Live constraint and audit tests passed.
 
 This folder holds Phase 1 documentation, deliverable records, and database tests or test results.
 
@@ -15,7 +15,9 @@ Live schema files are in `backend/migrations/`. Seed code is in `backend/app/see
 - Demo seed config `backend/app/seed/seed_config.example.json`
 - Env names in `backend/.env.example`
 - Apply procedure in `APPLY.md`
-- Offline validator and live test script in `tests/`
+- Migration runner `apply_migrations.py`, which loads `backend/.env` and preserves a process `DATABASE_URL`
+- Phase 1 runner pins in `backend/requirements.txt`
+- Offline validator, env-loading tests, and live test script in `tests/`
 - Actual results in `TEST_RESULTS.md`
 
 ## What the schema implements
@@ -31,6 +33,4 @@ Live schema files are in `backend/migrations/`. Seed code is in `backend/app/see
 
 ## Acceptance
 
-Phase 1 is not Completed. Roadmap testing requires a live database apply and constraint tests. Those steps are blocked until `DATABASE_URL` points at a reachable PostgreSQL database.
-
-Do not start Phase 2 until Phase 1 is approved.
+Phase 1 is Completed. Do not start Phase 2 until it is explicitly assigned.

@@ -1,0 +1,4 @@
+# Phase 1 migration-runner dependencies only.
+# Full application pins are deferred to later phases.
+psycopg[binary]==3.3.11
+python-dotenv==1.2.5

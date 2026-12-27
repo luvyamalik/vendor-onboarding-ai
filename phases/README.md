@@ -26,7 +26,7 @@ Do not copy or split the backend or frontend into phase folders. When a phase ch
 | Folder | Status |
 |---|---|
 | `Phase_00_Codebase_Audit_and_Technical_Baseline` | Completed |
-| `Phase_01_Database_and_Data_Architecture` | Blocked |
+| `Phase_01_Database_and_Data_Architecture` | Completed |
 | `Phase_02_Backend_Foundation_and_API` | Not Started |
 | `Phase_03_Authentication_and_Authorization` | Not Started |
 | `Phase_04_Document_Upload_and_Storage` | Not Started |

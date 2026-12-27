@@ -1,14 +1,15 @@
 # Phase 1 apply procedure
 
-These steps apply the schema. They have **not** been executed in this workspace because no local PostgreSQL service, `psql`, Docker, or `DATABASE_URL` was available.
+These steps apply the schema. They were executed on 2026-12-27 against the Supabase database `postgres` on host `db.vobhdrkxjsuufhzojnlw.supabase.co`.
 
 Missing credentials do not prove that a Supabase account or project does not exist.
 
 ## Prerequisites
 
 1. A reachable PostgreSQL database, local or Supabase.
-2. `DATABASE_URL` set in the environment. Do not commit the value.
-3. Python packages verified on this machine: `psycopg==3.3.11`, `bcrypt==5.1.0`.
+2. `DATABASE_URL` set in `backend/.env` or as an explicit process environment variable. Do not commit the value.
+3. If the database password contains `@` or other reserved URL characters, encode them. For example, encode `@` as `%40`.
+4. Python packages verified on this machine: `psycopg==3.3.11`, `python-dotenv==1.2.5`, `bcrypt==5.1.0`.
 
 ## Apply migrations
 
@@ -18,7 +19,13 @@ From the repository root:
 python phases/Phase_01_Database_and_Data_Architecture/apply_migrations.py
 ```
 
-The script applies `backend/migrations/001_*.sql` through `015_*.sql` in order. Use an empty database. Re-applying on an existing schema will fail.
+The script loads `backend/.env` without overriding an explicitly supplied process `DATABASE_URL`. It then applies `backend/migrations/001_*.sql` through `015_*.sql` in order. Use an empty database. Re-applying on an existing schema will fail.
+
+To verify environment loading without connecting to the database:
+
+```text
+python phases/Phase_01_Database_and_Data_Architecture/apply_migrations.py --check-env
+```
 
 If the server rejects `EXECUTE FUNCTION`, the Postgres version is older than 11. Change those trigger clauses to `EXECUTE PROCEDURE` and re-apply on an empty database.
 
@@ -43,4 +50,6 @@ Demo passwords live in `backend/app/seed/seed_config.example.json`. They are pro
 python phases/Phase_01_Database_and_Data_Architecture/tests/test_schema_live.py
 ```
 
-Do not claim successful database application until the apply script, seed script, and live tests have actually run.
+The apply script, seed script, and live tests were executed on 2026-12-27. See `TEST_RESULTS.md`.
+
+`seed_demo.py` and `test_schema_live.py` read `DATABASE_URL` from the process environment. Load `backend/.env` first if the variable is not already set.

@@ -4,7 +4,7 @@ Live progress tracker. Update this file after every phase or implementation sess
 
 **Last updated:** 2026-12-27  
 **Current assigned phase:** Phase 1 — Database and Data Architecture.  
-**Repository state:** Phase 1 migration and seed files exist. The schema has not been applied to a live database. No API, worker, OCR, or frontend exists.
+**Repository state:** Phase 1 schema is applied and seeded on the Supabase database. No API, worker, OCR, or frontend exists.
 
 Status values: `Not Started` / `In Progress` / `Blocked` / `Completed`
 
@@ -17,7 +17,7 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Codebase Audit and Technical Baseline | Completed |
-| 1 | Database and Data Architecture | Blocked |
+| 1 | Database and Data Architecture | Completed |
 | 2 | Backend Foundation and API | Not Started |
 | 3 | Authentication and Authorization | Not Started |
 | 4 | Document Upload and Storage | Not Started |
@@ -29,7 +29,7 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 10 | Security, Monitoring and Production Deployment | Not Started |
 | 11 | End-to-End Testing and Production Release | Not Started |
 
-Phase 1 migration files and offline validation are complete. Live database application and constraint tests are blocked because no PostgreSQL connection is available.
+Phase 1 is Completed. Migrations `001`–`015` were applied, demo seed data is present, and live constraint and audit tests passed. Phase 2 has not been started.
 
 ---
 
@@ -53,17 +53,21 @@ Present after Phase 1 file work:
 - `backend/.env.example`
 - Phase 1 apply script, offline validator, live test script, and results
 
+Present after Phase 1 live apply:
+
+- Applied schema on Supabase host `db.vobhdrkxjsuufhzojnlw.supabase.co`, database `postgres`
+- Seeded demo users and Apex `vendor_master`
+
 Not present:
 
-- Applied live schema
 - `frontend/`
 - `demo-docs/`
-- `.git`
-- `.env` files
 - FastAPI app, worker, OCR, Docker, README
 - Full application `requirements.txt`
 
-Readiness: **not ready for feature demo**. Phase 1 is blocked on live database access.
+`backend/.env` exists locally and is gitignored. Secret values are not recorded here.
+
+Readiness: **not ready for feature demo**. Phase 1 database foundation is in place. Phase 2 has not been assigned.
 
 ---
 
@@ -138,13 +142,13 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 
 | Field | Value |
 |---|---|
-| Status | Blocked |
-| Tasks completed | Ordered migrations `001`–`015`; all architecture tables; vendor lifecycle vs `vendor_master` separation; unique approved PAN/GSTIN/CIN; non-unique bank-account index; one-active-job index; evidence uniqueness; append-only audit trigger and `dedupe_key`; section 4.16 indexes; seed script and Apex demo identifiers; env names; offline SQL parse and structural validation |
-| Tasks pending | Apply migrations to PostgreSQL/Supabase; apply seed data; run live uniqueness, audit, and active-job tests |
-| Known issues | Schema has not been applied. Live constraint tests were not executed. Git is still not initialized. Missing credentials do not prove that a Supabase account does not exist. |
-| Tests executed and results | Offline validator passed. Apply, seed, and live tests exited 2 because `DATABASE_URL` is unset. See `phases/Phase_01_Database_and_Data_Architecture/TEST_RESULTS.md`. |
-| Files created or modified | `backend/migrations/*.sql`; `backend/app/seed/*`; `backend/.env.example`; Phase 1 README, APPLY.md, TEST_RESULTS.md, apply script, and tests; this status file; `phases/README.md` |
-| Dependencies or blockers | `DATABASE_URL` is unset. No local PostgreSQL, `psql`, or Docker is available. Phase 1 cannot be Completed until migrations are applied and the listed live database tests pass. |
+| Status | Completed |
+| Tasks completed | Ordered migrations `001`–`015` applied; all 12 architecture tables; vendor lifecycle vs `vendor_master` separation; unique approved PAN/GSTIN/CIN; non-unique bank-account index; one-active-job index; evidence uniqueness; append-only audit trigger and `dedupe_key`; section 4.16 indexes; seed users and Apex master vendor; live constraint and audit tests |
+| Tasks pending | None for Phase 1 |
+| Known issues | `seed_demo.py` and `test_schema_live.py` read `DATABASE_URL` from the process environment and do not load `backend/.env` themselves. Live seed and tests were run after loading `backend/.env`. Re-applying migrations on this non-empty schema will fail. |
+| Tests executed and results | Migrations applied in order: PASS. Schema verification of 12 tables, foreign keys, indexes, unique constraints, and audit triggers: PASS. Seed verification of three demo users and Apex master: PASS. Live tests: 14/14 PASS, including duplicate version, duplicate PAN/GSTIN/CIN, allowed duplicate bank account, audit UPDATE/DELETE rejection, and second active job rejection. |
+| Files created or modified | Updated `TEST_RESULTS.md`, `IMPLEMENTATION_STATUS.md`, Phase 1 `README.md`, `APPLY.md`, and `phases/README.md`. Database objects were created by the existing migration and seed scripts. `ARCHITECTURE.md` was not modified. `backend/.env` remains local and untracked. |
+| Dependencies or blockers | None for Phase 1. Phase 2 has not been assigned. |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -159,7 +163,7 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 | Known issues | No backend exists |
 | Tests executed and results | None |
 | Files created or modified | None |
-| Dependencies or blockers | Phase 1 is Blocked, not Completed. User has not assigned Phase 2. |
+| Dependencies or blockers | Phase 1 is Completed. User has not assigned Phase 2. |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -354,13 +358,96 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 - Did not start Phase 2.
 - Phase 1 marked Blocked, not Completed.
 
+### 2026-12-27 — Phase 1 connection pre-check
+
+- Re-read architecture, roadmap, status, Cursor rules, and Phase 1 apply/test docs.
+- Confirmed `backend/.env` is not present on disk. `backend/.env.example` still has an empty `DATABASE_URL`.
+- Confirmed Git ignores `backend/.env`.
+- Did not print any credential values.
+- Did not test the PostgreSQL connection, inspect the target database, apply migrations, or run seed scripts.
+- Phase 1 remains Blocked pending a saved `backend/.env` and a successful read-only connection check.
+
+### 2026-12-27 — Phase 1 connection pre-check after `.env` creation
+
+- Confirmed `backend/.env` exists, `DATABASE_URL` is nonempty, and Git ignores the file.
+- Connection with the stored URL failed because the password contains an unencoded `@`.
+- A read-only diagnostic connection after encoding that character succeeded.
+- Connected host `db.ccwsxkslkbksssvyxnqd.supabase.co`, database `postgres`, PostgreSQL 17.12.
+- No Vendor Onboarding application tables and no project migration history were found.
+- Did not modify the database, apply migrations, or run seed scripts.
+- Phase 1 remains Blocked pending approval to correct the URL encoding and apply migrations.
+
+### 2026-12-27 — Phase 1 migration-runner environment loading
+
+- Updated `apply_migrations.py` to load `backend/.env` with `python-dotenv==1.2.5`.
+- An explicit process `DATABASE_URL` still takes precedence.
+- Added `--check-env` so loading can be verified without connecting.
+- Added `backend/requirements.txt` with Phase 1 runner pins only.
+- Env-loading tests passed. Migrations and seed scripts were not run.
+- SQL migration files were not changed.
+
+### 2026-12-27 — Final pre-migration connection verification
+
+- Read Phase 1 documentation and Cursor rules.
+- Ran `apply_migrations.py --check-env`; `DATABASE_URL` loaded from `backend/.env`.
+- Attempted a read-only PostgreSQL connection using the runner’s environment loading.
+- Connection failed because the stored password still contains an unencoded `@`.
+- Did not apply migrations, run seed scripts, or modify database objects.
+- Database is not ready for initialisation until the URL is corrected and a successful read-only connection is repeated.
+
+### 2026-12-27 — Phase 1 resume connection check
+
+- Re-read architecture, roadmap, status, Cursor rules, and Phase 1 apply/test docs.
+- Inspected the migration runner and all 15 SQL files. Apply order remains `001`–`015`. The runner does not create a migration-history table.
+- Confirmed `backend/.env` exists, `DATABASE_URL` is nonempty, and Git ignores `backend/.env`. Secret values were not printed.
+- Connection with the stored URL failed because the password `@` is still unencoded.
+- A read-only diagnostic after encoding that character also failed: `db.ccwsxkslkbksssvyxnqd.supabase.co` and the project API host currently return NXDOMAIN.
+- Live application tables and migration history could not be re-checked because the database was unreachable.
+- Did not apply migrations, run seed scripts, or modify database objects.
+- Database is not safe to initialise until a reachable URL is saved and a successful read-only empty-schema check is repeated.
+
+### 2026-12-27 — New Supabase Connect details
+
+- Received dashboard connection parameters for host `db.vobhdrkxjsuufhzojnlw.supabase.co`, port `5432`, database `postgres`, user `postgres`.
+- Confirmed that host resolves. `backend/.env` still points at the previous project host.
+- A read-only diagnostic to the new host reached Postgres and failed password authentication with the password currently stored in `.env`.
+- Did not modify `.env`, apply migrations, run seed scripts, or install optional Agent Skills.
+- Database is not safe to initialise until `.env` contains the new project's encoded connection string and a successful read-only check is repeated.
+
+### 2026-12-27 — Phase 1 connection retry
+
+- Retried the read-only connection check after the user asked to retry.
+- Saved `backend/.env` on disk was last written at 18:47 and still points at `db.ccwsxkslkbksssvyxnqd.supabase.co` with an unencoded password `@`.
+- Connection with the saved URL failed. Migrations, seed scripts, and `.env` were not modified.
+- Database is not safe to initialise until the new Connect string is saved in `backend/.env` and a successful read-only check is repeated.
+
+### 2026-12-27 — Saved `.env` connection check
+
+- Confirmed `backend/.env` was saved at 19:14 and still gitignored. Secret values were not printed.
+- `DATABASE_URL` loaded. Host is `db.vobhdrkxjsuufhzojnlw.supabase.co`, database `postgres`.
+- Read-only connection succeeded. PostgreSQL 17.12.
+- `public` has no tables, no application tables, and no project migration history.
+- Supabase internal schemas `auth`, `storage`, `realtime`, and `vault` are present. `pgcrypto` is already installed.
+- Did not apply migrations, run seed scripts, or modify database objects.
+- Database is safe to initialise, pending user approval.
+
+### 2026-12-27 — Phase 1 database initialisation
+
+- Applied migrations `001`–`015` with `apply_migrations.py`. All 15 files succeeded.
+- Verified 12 application tables, foreign keys, indexes, unique constraints, and audit triggers.
+- Ran `seed_demo.py` after loading `backend/.env`. Verified `vendor@demo.local`, `vendor2@demo.local`, `admin@demo.local`, and Apex Industrial Supplies Private Limited.
+- Live constraint and audit tests: 14/14 PASS. Test writes were rolled back. Seed rows remained.
+- Updated `TEST_RESULTS.md` and this status file with actual results.
+- Did not modify `ARCHITECTURE.md`. Did not start Phase 2. Did not print credentials.
+- Phase 1 marked Completed.
+
 ---
 
 ## Open decisions
 
 1. `ARCHITECTURE.md` section 14 still describes a three-day calendar. Confirm that day-to-day execution now follows the 12-phase roadmap.
 2. Confirm whether Phase 10 should use a separate Render worker service or the architecture’s co-located worker fallback.
-3. Provide `DATABASE_URL` for a reachable PostgreSQL or Supabase database, then apply Phase 1 migrations, seed data, and live constraint tests.
+3. Phase 1 live apply, seed, and constraint tests are complete. Phase 2 still requires explicit assignment.
 4. Initialise Git and create an initial commit. This remains outstanding; Phase 1 files were created after explicit assignment.
 5. Install Node.js LTS before Phase 8, Tesseract before Phase 5, and Docker before local Phase 10 image builds.
 6. Confirm Groq, Render, and Vercel credentials before Phases 5 and 10. Missing local credentials do not prove those accounts are absent.

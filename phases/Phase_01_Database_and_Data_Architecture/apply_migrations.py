@@ -1,6 +1,8 @@
 """Apply Phase 1 migrations 001-015 in order.
 
-Requires DATABASE_URL. Does not claim success unless every file executes.
+Loads DATABASE_URL from the process environment first, then from backend/.env.
+Does not claim success unless every file executes.
+Never prints DATABASE_URL or other secret values.
 """
 
 from __future__ import annotations
@@ -10,10 +12,21 @@ import sys
 from pathlib import Path
 
 import psycopg
+from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS_DIR = ROOT / "backend" / "migrations"
-EXPECTED = [f"{index:03d}_" for index in range(1, 16)]
+ENV_PATH = ROOT / "backend" / ".env"
+
+
+def load_environment() -> None:
+    """Load backend/.env without overriding an explicitly supplied process value."""
+    load_dotenv(ENV_PATH, override=False)
+
+
+def resolve_database_url() -> str:
+    load_environment()
+    return os.environ.get("DATABASE_URL", "").strip()
 
 
 def migration_files() -> list[Path]:
@@ -27,12 +40,34 @@ def migration_files() -> list[Path]:
     return numbered
 
 
-def main() -> int:
-    database_url = os.environ.get("DATABASE_URL", "").strip()
+def missing_database_url_error() -> int:
+    print("DATABASE_URL is missing. Migrations were not applied.", file=sys.stderr)
+    print("Set DATABASE_URL in the process environment or in backend/.env.", file=sys.stderr)
+    print("Missing credentials do not prove that a database account does not exist.", file=sys.stderr)
+    return 2
+
+
+def check_env_only() -> int:
+    database_url = resolve_database_url()
+    files = migration_files()
     if not database_url:
-        print("DATABASE_URL is unset. Migrations were not applied.", file=sys.stderr)
-        print("Missing credentials do not prove that a database account does not exist.", file=sys.stderr)
-        return 2
+        return missing_database_url_error()
+    print("DATABASE_URL is set.")
+    print("Migration order:")
+    for path in files:
+        print(path.name)
+    print("Environment check completed. Migrations were not applied.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if "--check-env" in args:
+        return check_env_only()
+
+    database_url = resolve_database_url()
+    if not database_url:
+        return missing_database_url_error()
 
     files = migration_files()
     with psycopg.connect(database_url) as conn:
