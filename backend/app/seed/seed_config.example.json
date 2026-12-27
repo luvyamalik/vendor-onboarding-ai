@@ -1,0 +1,31 @@
+{
+  "users": [
+    {
+      "email": "vendor@demo.local",
+      "role": "vendor",
+      "password": "VendorDemo#2026",
+      "vendor_key": "vendor"
+    },
+    {
+      "email": "vendor2@demo.local",
+      "role": "vendor",
+      "password": "Vendor2Demo#2026",
+      "vendor_key": "vendor2"
+    },
+    {
+      "email": "admin@demo.local",
+      "role": "admin",
+      "password": "AdminDemo#2026",
+      "vendor_key": null
+    }
+  ],
+  "apex_master": {
+    "legal_name": "Apex Industrial Supplies Private Limited",
+    "pan": "AABCA1234C",
+    "gstin": "27AABCA1234C1ZF",
+    "cin": "U25190MH2018PTC123456",
+    "bank_account_number": "50200012345678",
+    "ifsc": "HDFC0001234",
+    "registered_address": "14 MIDC Industrial Area, Andheri East, Mumbai, Maharashtra 400093"
+  }
+}

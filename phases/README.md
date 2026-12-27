@@ -1,0 +1,41 @@
+# Phase folders
+
+Project-wide documents stay in the repository root:
+
+- `ARCHITECTURE.md`
+- `problem statement.md`
+- `IMPLEMENTATION_ROADMAP.md`
+- `IMPLEMENTATION_STATUS.md`
+- `CURSOR_RULES.md`
+
+Each implementation phase has its own folder named with the phase number and the work for that phase.
+
+## What belongs where
+
+Phase folders organise **phase-specific documentation, deliverables and tests**. They do not hold the running application.
+
+| Location | Contents |
+|---|---|
+| Repository root | Project-wide architecture, roadmap, status, and rules |
+| `backend/` | Central backend application code, migrations, and shared backend runtime files |
+| `frontend/` | Central frontend application code |
+| `phases/Phase_XX_.../` | Phase notes, reports, deliverable records, and phase-specific tests or test results |
+
+Do not copy or split the backend or frontend into phase folders. When a phase changes application code, edit the central `backend/` or `frontend/` directories and record the work in the matching phase folder.
+
+| Folder | Status |
+|---|---|
+| `Phase_00_Codebase_Audit_and_Technical_Baseline` | Completed |
+| `Phase_01_Database_and_Data_Architecture` | Blocked |
+| `Phase_02_Backend_Foundation_and_API` | Not Started |
+| `Phase_03_Authentication_and_Authorization` | Not Started |
+| `Phase_04_Document_Upload_and_Storage` | Not Started |
+| `Phase_05_OCR_and_Document_Extraction` | Not Started |
+| `Phase_06_Validation_and_Decision_Engine` | Not Started |
+| `Phase_07_Background_Processing_and_Reliability` | Not Started |
+| `Phase_08_Vendor_Portal` | Not Started |
+| `Phase_09_Admin_Portal_and_Review_Operations` | Not Started |
+| `Phase_10_Security_Monitoring_and_Production_Deployment` | Not Started |
+| `Phase_11_End_to_End_Testing_and_Production_Release` | Not Started |
+
+Phase documentation, deliverable records, and phase tests belong in the matching folder. Application code stays in `backend/` and `frontend/`. Do not start a later phase until it is explicitly assigned.
