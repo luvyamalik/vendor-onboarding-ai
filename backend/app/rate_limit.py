@@ -18,11 +18,19 @@ def login_rate_limit() -> str:
     return get_settings().login_rate_limit
 
 
+def submit_rate_limit() -> str:
+    return get_settings().submit_rate_limit
+
+
+def signed_url_rate_limit() -> str:
+    return get_settings().signed_url_rate_limit
+
+
 async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
     return JSONResponse(
         status_code=429,
         content=error_payload(
             "RATE_LIMITED",
-            "Too many login attempts. Try again later.",
+            "Too many requests. Try again later.",
         ),
     )

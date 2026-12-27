@@ -13,8 +13,10 @@ from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.vendor import router as vendor_router
 from app.config import get_settings
 from app.logging_setup import configure_logging, redact_text
 from app.rate_limit import limiter, rate_limit_exceeded_handler
@@ -79,7 +81,7 @@ def create_app() -> FastAPI:
 
     app = FastAPI(
         title="Vendor Onboarding AI",
-        version="0.3.0",
+        version="0.4.0",
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
@@ -137,6 +139,8 @@ def create_app() -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(auth_router)
+    app.include_router(vendor_router)
+    app.include_router(admin_router)
     return app
 
 

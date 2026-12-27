@@ -50,7 +50,9 @@ class FoundationTests(unittest.TestCase):
         self.assertEqual(body["status"], "ok")
         self.assertEqual(body["database"], "ok")
         self.assertEqual(body["tesseract"], "not_checked")
-        self.assertEqual(body["storage"], "not_checked")
+        self.assertIn(body["storage"], {"ok", "not_configured", "error"})
+        if body["storage"] == "error":
+            self.fail("storage ping failed")
         self.assertNotIn("postgresql://", response.text)
         self.assertNotIn(database_url, response.text)
 

@@ -3,8 +3,8 @@
 Live progress tracker. Update this file after every phase or implementation session.
 
 **Last updated:** 2026-12-27  
-**Current assigned phase:** Phase 3 — Authentication and Authorization.  
-**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. No worker, OCR, upload, or frontend exists.
+**Current assigned phase:** Phase 4 — Document Upload and Storage.  
+**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. Phase 4 upload APIs and live private Supabase Storage are verified. No worker, OCR, or frontend exists.
 
 Status values: `Not Started` / `In Progress` / `Blocked` / `Completed`
 
@@ -20,7 +20,7 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 1 | Database and Data Architecture | Completed |
 | 2 | Backend Foundation and API | Completed |
 | 3 | Authentication and Authorization | Completed |
-| 4 | Document Upload and Storage | Not Started |
+| 4 | Document Upload and Storage | Completed |
 | 5 | OCR and Document Extraction | Not Started |
 | 6 | Validation and Decision Engine | Not Started |
 | 7 | Background Processing and Reliability | Not Started |
@@ -29,7 +29,7 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 10 | Security, Monitoring and Production Deployment | Not Started |
 | 11 | End-to-End Testing and Production Release | Not Started |
 
-Phase 3 is Completed. Seeded users can log in, JWT validation and role guards work, and Phase 2 plus Phase 3 tests passed. Phase 4 has not been started.
+Phase 4 is Completed. A seeded vendor submitted four dummy documents to the private `vendor-docs` bucket, signed URL access and expiry were verified, and live failure cleanup left previous files intact. Phase 5 has not been started.
 
 ---
 
@@ -69,16 +69,24 @@ Present after Phase 3:
 - Auth tests in `backend/tests/test_auth.py`
 - Phase 3 pins for PyJWT, bcrypt, and SlowAPI
 
+Present after Phase 4 application work:
+
+- Vendor and admin upload/access routes
+- File validation, storage client, intake, idempotency, and audit helpers
+- Upload tests in `backend/tests/test_upload.py`
+- Phase 4 pins for `python-multipart` and Pillow
+
 Not present:
 
 - `frontend/`
 - `demo-docs/`
 - Worker, OCR, Docker, root README
 - Full application `requirements.txt` with later-phase packages
+- Live-verified private Storage bucket `vendor-docs`
 
-`backend/.env` exists locally and is gitignored. Secret values are not recorded here. Local `JWT_SECRET` is set and meets the Phase 3 length requirement.
+`backend/.env` exists locally and is gitignored. Secret values are not recorded here. Local `JWT_SECRET`, `SUPABASE_URL`, and the storage key are set.
 
-Readiness: **not ready for feature demo**. Login APIs exist. Upload, OCR, worker, and portals are not implemented.
+Readiness: **not ready for feature demo**. Login and live upload APIs exist. OCR, worker, and portals are not implemented.
 
 ---
 
@@ -189,7 +197,7 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 | Known issues | Logout does not revoke JWTs server-side. SlowAPI state is in-process. `sessionStorage` XSS risk remains an MVP limitation for Phase 8. Login/logout audit events were not written because `audit_events.vendor_id` is required. Ctrl+C did not stop the normally started API during final verification. |
 | Tests executed and results | `python -m unittest backend.tests.test_foundation backend.tests.test_auth -v`: 24/24 PASS on re-run. Normal-start smoke from `backend/.env`: vendor login 200, admin login 200, vendor `/api/auth/me` 200, admin `/api/auth/me` 200, missing token 401, invalid token 401, expired token 401. Role guards remained 403/200 as expected in automated tests. |
 | Files created or modified | `backend/app/security.py`, `deps.py`, `rate_limit.py`, `api/auth.py`, `schemas/auth.py`; updated `main.py`, `config.py`, `requirements.txt`, env examples; `backend/tests/test_auth.py`; Phase 3 README and TEST_RESULTS.md; this status file; `phases/README.md`. `ARCHITECTURE.md` and Phase 1 migrations were not modified. |
-| Dependencies or blockers | None for Phase 3. Phase 4 has not been assigned. |
+| Dependencies or blockers | None for Phase 3. Phase 4 is Completed. |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -198,13 +206,13 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 
 | Field | Value |
 |---|---|
-| Status | Not Started |
-| Tasks completed | None |
-| Tasks pending | Submission intake; file signature/size checks; private storage; signed URLs; idempotency; upload_failed cleanup |
-| Known issues | No storage integration exists |
-| Tests executed and results | None |
-| Files created or modified | None |
-| Dependencies or blockers | Phase 3 is Completed. User has not assigned Phase 4. Supabase Storage bucket not verified |
+| Status | Completed |
+| Tasks completed | Vendor submit/resubmit; four-document validation; private storage client; signed URLs; idempotency; `upload_failed` cleanup; vendor reads; admin signed URL; health storage ping; mocked tests; live private-bucket verification; phase documentation |
+| Tasks pending | None for Phase 4 |
+| Known issues | Mocked tests left 111 users, 37 submissions, and 132 documents in Postgres. Those document rows have no live storage objects. Periodic uploading sweeper is deferred to Phase 7. Queued jobs are not processed yet. |
+| Tests executed and results | Mocked suite earlier: 37/37 PASS. After live storage config, Phase 2 and Phase 3 tests: 24/24 PASS. Live health: `database=ok`, `storage=ok`. Live seeded-vendor upload stored all four objects, wrote four document rows, set `queued`, and created a queued job. Signed URL download succeeded and failed after 310 seconds. Cross-vendor, unauthenticated, admin, and public-access checks passed. Controlled live failure cleaned the current prefix and left previous objects intact. |
+| Files created or modified | `backend/app/api/vendor.py`, `api/admin.py`, `schemas/submission.py`, `services/*`; updated `main.py`, `config.py`, `health.py`, `rate_limit.py`, `logging_setup.py`, `requirements.txt`, `.env.example`; `backend/tests/test_upload.py`, `test_foundation.py`; Phase 4 README and TEST_RESULTS.md; this status file; `phases/README.md`. `ARCHITECTURE.md` and Phase 1 migrations were not modified. |
+| Dependencies or blockers | None for Phase 4. Phase 5 still requires explicit assignment. Tesseract and Groq remain Phase 5 start items. |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -219,7 +227,7 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 | Known issues | Tesseract is not installed. `GROQ_API_KEY` is unset. |
 | Tests executed and results | None |
 | Files created or modified | None |
-| Dependencies or blockers | Phase 4 incomplete; Tesseract missing; Groq key unset |
+| Dependencies or blockers | Phase 4 Completed; Phase 5 not assigned; Tesseract missing; Groq key unset |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -483,13 +491,35 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 - Ctrl+C did not stop the normally started API. The leftover process was stopped afterwards. Port 8000 was closed.
 - Did not start Phase 4.
 
+### 2026-12-27 — Phase 4 document upload and storage
+
+- Confirmed Phase 3 is Completed and committed as `ef97157`. The working tree was clean at Phase 4 start.
+- Implemented authenticated four-document intake, magic-byte and size checks, private storage client, signed URLs, idempotency, ownership checks, and `upload_failed` cleanup.
+- Phase 2, Phase 3, and Phase 4 automated tests: 37/37 PASS. Phase 4 tests used in-memory storage and live Postgres.
+- Live `/api/health` returned `database=ok` and `storage=not_configured`. `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are unset. Live bucket upload was not run.
+- Did not modify `ARCHITECTURE.md` or Phase 1 migrations. Did not start Phase 5.
+- Phase 4 marked Blocked pending live private-storage verification.
+
+### 2026-12-27 — Phase 4 live Supabase Storage verification
+
+- Confirmed `SUPABASE_URL` and the storage key load. Secret values were not printed.
+- Confirmed API host `vobhdrkxjsuufhzojnlw.supabase.co` matches database host `db.vobhdrkxjsuufhzojnlw.supabase.co`.
+- The `vendor-docs` bucket was missing. Created a private bucket with a 5 MB limit and PDF/JPEG/PNG MIME types.
+- Seeded `vendor@demo.local` uploaded four dummy documents to live storage. Status became `queued` and a queued job was created.
+- Signed URL download succeeded, then failed after 310 seconds. Cross-vendor, unauthenticated, admin, and public-access checks passed.
+- Controlled live failure cleaned the current prefix and left previous submissions and objects intact.
+- Reviewed leftover mocked-test rows and did not delete them. 132 mocked document rows have no live objects. Live storage has 8 objects and 0 orphans.
+- Re-ran Phase 2 and Phase 3 tests: 24/24 PASS.
+- Did not modify `ARCHITECTURE.md`. Did not start Phase 5. Did not commit.
+- Phase 4 marked Completed.
+
 ---
 
 ## Open decisions
 
 1. `ARCHITECTURE.md` section 14 still describes a three-day calendar. Confirm that day-to-day execution now follows the 12-phase roadmap.
 2. Confirm whether Phase 10 should use a separate Render worker service or the architecture’s co-located worker fallback.
-3. Phase 3 is complete. Phase 4 still requires explicit assignment.
+3. Phase 4 is Completed. Phase 5 still requires explicit assignment.
 4. Initialise Git and create an initial commit. This remains outstanding; Phase 1 files were created after explicit assignment.
 5. Install Node.js LTS before Phase 8, Tesseract before Phase 5, and Docker before local Phase 10 image builds.
 6. Confirm Groq, Render, and Vercel credentials before Phases 5 and 10. Missing local credentials do not prove those accounts are absent.

@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     login_max_failed_attempts: int = 5
     login_lockout_minutes: int = 15
     login_rate_limit: str = "10/minute"
+    submit_rate_limit: str = "10/hour"
+    signed_url_rate_limit: str = "60/hour"
     audit_hash_key: str = ""
     groq_api_key: str = ""
     groq_model: str = "qwen/qwen3.8-27b"

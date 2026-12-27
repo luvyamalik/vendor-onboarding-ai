@@ -15,12 +15,14 @@ POSTGRES_URL_PATTERN = re.compile(r"postgres(?:ql)?://[^\s]+", re.IGNORECASE)
 BEARER_PATTERN = re.compile(r"Bearer\s+[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)
 ACCOUNT_PATTERN = re.compile(r"\b\d{9,18}\b")
 JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")
+SIGNED_TOKEN_PATTERN = re.compile(r"([?&]token=)[^&\s\"]+", re.IGNORECASE)
 
 
 def redact_text(value: str) -> str:
     redacted = POSTGRES_URL_PATTERN.sub("[REDACTED_DATABASE_URL]", value)
     redacted = BEARER_PATTERN.sub("Bearer [REDACTED]", redacted)
     redacted = JWT_PATTERN.sub("[REDACTED_JWT]", redacted)
+    redacted = SIGNED_TOKEN_PATTERN.sub(r"\1[REDACTED]", redacted)
     redacted = ACCOUNT_PATTERN.sub("[REDACTED_ACCOUNT]", redacted)
     return redacted
 
@@ -48,7 +50,10 @@ class RedactingFilter(logging.Filter):
             if isinstance(record.args, dict):
                 record.args = redact_value(record.args)
             else:
-                record.args = tuple(redact_value(arg) for arg in record.args)
+                record.args = tuple(
+                    redact_value(arg if isinstance(arg, (str, dict, list, int, float, bool)) or arg is None else str(arg))
+                    for arg in record.args
+                )
         return True
 
 
@@ -65,3 +70,4 @@ def configure_logging(level: str = "INFO") -> None:
         if not any(isinstance(item, RedactingFilter) for item in handler.filters):
             handler.addFilter(RedactingFilter())
     logging.getLogger("uvicorn.access").addFilter(RedactingFilter())
+    logging.getLogger("httpx").addFilter(RedactingFilter())
