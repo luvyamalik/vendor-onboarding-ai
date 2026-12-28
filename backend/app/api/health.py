@@ -8,7 +8,8 @@ from __future__ import annotations
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from app.db import ping_database
+from app.db import DatabaseUnavailable, ping_database
+from app.services.jobs import worker_health_payload
 from app.services.ocr import ping_tesseract, ping_tesseract_eng
 from app.services.storage import ping_storage
 
@@ -35,3 +36,21 @@ def health() -> JSONResponse:
         "storage": storage_status,
     }
     return JSONResponse(status_code=200 if healthy else 503, content=payload)
+
+
+@router.get("/api/health/worker")
+def worker_health() -> JSONResponse:
+    try:
+        payload = worker_health_payload()
+    except DatabaseUnavailable:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "error", "state": "unknown", "database": "error"},
+        )
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "error", "state": "unknown"},
+        )
+    http_status = 200 if payload["status"] in {"ok", "stale", "absent", "stopped"} else 503
+    return JSONResponse(status_code=http_status, content=payload)

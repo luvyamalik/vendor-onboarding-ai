@@ -26,6 +26,10 @@ def signed_url_rate_limit() -> str:
     return get_settings().signed_url_rate_limit
 
 
+def admin_review_rate_limit() -> str:
+    return get_settings().admin_review_rate_limit
+
+
 async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> JSONResponse:
     return JSONResponse(
         status_code=429,

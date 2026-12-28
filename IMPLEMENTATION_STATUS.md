@@ -2,9 +2,9 @@
 
 Live progress tracker. Update this file after every phase or implementation session.
 
-**Last updated:** 2026-12-28
-**Current assigned phase:** Phase 6 — Validation and Decision Engine.
-**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. Phase 4 upload APIs and live private Supabase Storage are verified. Phase 5 hybrid extraction, live Tesseract OCR, and live Groq extraction are verified. Phase 6 deterministic validation and decision logic is implemented and callable from tests. No worker or frontend exists.
+**Last updated:** 2026-12-29
+**Current assigned phase:** Phase 7 — Background Processing and Reliability.
+**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. Phase 4 upload APIs and live private Supabase Storage are verified. Phase 5 hybrid extraction, live Tesseract OCR, and live Groq extraction are verified. Phase 6 deterministic validation and decision logic is implemented. Phase 7 Postgres worker, retries, recovery, stale-worker fencing, and worker health are implemented. No frontend exists.
 
 Status values: `Not Started` / `In Progress` / `Blocked` / `Completed`
 
@@ -23,13 +23,13 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 4 | Document Upload and Storage | Completed |
 | 5 | OCR and Document Extraction | Completed |
 | 6 | Validation and Decision Engine | Completed |
-| 7 | Background Processing and Reliability | Not Started |
+| 7 | Background Processing and Reliability | Completed |
 | 8 | Vendor Portal | Not Started |
 | 9 | Admin Portal and Review Operations | Not Started |
 | 10 | Security, Monitoring and Production Deployment | Not Started |
 | 11 | End-to-End Testing and Production Release | Not Started |
 
-Phase 6 is Completed. The deterministic validation and decision engine consumes Phase 5 extraction evidence, records check results, and writes Approved, Pending, or Rejected outcomes without calling Groq. Phase 7 has not been started.
+Phase 7 is Completed. The Postgres worker claims queued jobs, fences stale-worker writes, runs Phase 5 extraction and Phase 6 validation, persists the decision, recovers stale locks, and reports heartbeat health. Phase 8 has not been started.
 
 ---
 
@@ -86,7 +86,7 @@ Not present:
 
 - `frontend/`
 - `demo-docs/`
-- Worker, Docker, root README
+- Docker, root README
 - Frontend
 
 `backend/.env` exists locally and is gitignored. Secret values are not recorded here. Local `JWT_SECRET`, `SUPABASE_URL`, the storage key, and `GROQ_API_KEY` are set. `GROQ_MODEL` is `qwen/qwen3.8-27b`. Tesseract `eng` is installed.
@@ -256,14 +256,14 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 
 | Field | Value |
 |---|---|
-| Status | Not Started |
-| Tasks completed | None |
-| Tasks pending | Job worker; retries; idempotency; timeouts; recovery; transactional decision and audit writes |
-| Known issues | No worker exists |
-| Tests executed and results | None |
-| Files created or modified | None |
-| Dependencies or blockers | Phases 4–6 are Completed. Phase 7 still requires explicit assignment. |
-| Date of last update | 2026-12-28 |
+| Status | Completed |
+| Tasks completed | Postgres worker; claim/retry/recovery; stale-worker fencing; heartbeat health; admin reprocess; migration 016 |
+| Tasks pending | None for Phase 7. Commit still requires explicit approval |
+| Known issues | Historical synthetic queued/running jobs from earlier Phase 7 test runs remain. Current tests cancel their own leftover active jobs |
+| Tests executed and results | Phase 2–7 suite: 152 ran, OK, 0 failed, 0 skipped. Phase 7: 26/26 PASS, including live PostgreSQL stale-worker fencing |
+| Files created or modified | `backend/app/worker.py`, `services/jobs.py`, `services/pipeline.py`, `services/extraction.py`, `validation/persistence.py`, migration 016, worker tests, migration runner, Phase 7 docs |
+| Dependencies or blockers | None for Phase 7. Phase 8 still requires explicit assignment. |
+| Date of last update | 2026-12-29 |
 
 ---
 
@@ -569,13 +569,32 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 - Full regression suite: 126 ran, OK, 0 failed, 0 skipped. Phase 6: 53/53 PASS. Live OCR tests ran. This was not live Groq verification.
 - Apex `vendor_master` and the demo queued submission were not modified. Did not start Phase 7. Did not commit.
 
+### 2026-12-29 — Phase 7 background processing and reliability
+
+- Confirmed Phase 6 is Completed and committed as `0be224a`. The working tree was clean at Phase 7 start.
+- Implemented `python -m app.worker`, `services/jobs.py`, and `services/pipeline.py`. Jobs are claimed with `FOR UPDATE SKIP LOCKED`. Extraction and validation reuse the existing Phase 5 and Phase 6 services.
+- Added authenticated storage download, uploading sweeper execution, stale-lock recovery, bounded retry with exponential backoff, idempotent evidence reuse, `GET /api/health/worker`, and admin reprocess.
+- Added additive migration `016_worker_heartbeats.sql` because `processing_jobs` cannot store an idle worker heartbeat across separate API and worker processes.
+- Full regression suite: 148 ran, OK, 0 failed, 0 skipped. Phase 7: 22/22 PASS.
+- Isolated live worker run used real extraction, live Groq, storage download, and validation. The job succeeded and stored Pending after a bank-name review check. The demo queued submission remained `queued`.
+- Did not deploy to Render. Did not start Phase 8. Did not commit.
+
+### 2026-12-29 — Phase 7 stale-worker fencing correction
+
+- Pre-commit audit found that a worker whose lease had expired could still persist extraction, validation, approval, `vendor_master`, and `decision_made`.
+- Consequential worker writes now lock the job row and require `status='running'`, matching `locked_by`, and `timeout_at > now()` in the same transaction.
+- Extraction, OCR audit, Phase 6 persistence, retry, and job completion are fenced. `LostOwnershipError` is not retried as a processing failure.
+- Migration runner now discovers numbered files, records `schema_migrations`, and skipped already-applied 001–016. Migration 016 uses `CREATE TABLE IF NOT EXISTS`.
+- Full regression suite: 152 ran, OK, 0 failed, 0 skipped. Phase 7: 26/26 PASS. Live PostgreSQL A/B fencing tests passed.
+- Demo queued submission and Apex master data remained unchanged. Did not start Phase 8. Did not commit.
+
 ---
 
 ## Open decisions
 
 1. `ARCHITECTURE.md` section 14 still describes a three-day calendar. Confirm that day-to-day execution now follows the 12-phase roadmap.
 2. Confirm whether Phase 10 should use a separate Render worker service or the architecture’s co-located worker fallback.
-3. Phase 6 is Completed. Phase 7 still requires explicit assignment.
+3. Phase 7 is Completed. Phase 8 still requires explicit assignment.
 4. Initialise Git and create an initial commit. This remains outstanding; Phase 1 files were created after explicit assignment.
 5. Install Node.js LTS before Phase 8 and Docker before local Phase 10 image builds.
 6. Confirm Render and Vercel credentials before Phase 10. Missing local credentials do not prove those accounts are absent.

@@ -33,11 +33,12 @@ class EnvLoadingTests(unittest.TestCase):
         else:
             os.environ["DATABASE_URL"] = self.original_url
 
-    def test_migration_order_is_001_to_015(self) -> None:
+    def test_migration_order_is_numeric_and_includes_016(self) -> None:
         names = [path.name for path in self.runner.migration_files()]
-        self.assertEqual(len(names), 15)
+        self.assertGreaterEqual(len(names), 16)
         self.assertEqual(names[0], "001_extensions.sql")
-        self.assertEqual(names[-1], "015_indexes.sql")
+        self.assertEqual(names[14], "015_indexes.sql")
+        self.assertEqual(names[15], "016_worker_heartbeats.sql")
         self.assertEqual(names, sorted(names))
 
     def test_loads_database_url_from_env_file_when_process_unset(self) -> None:

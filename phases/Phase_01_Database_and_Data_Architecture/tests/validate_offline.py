@@ -62,6 +62,10 @@ REQUIRED_SNIPPETS = {
         "processing_jobs (status, available_at)",
         "audit_events (submission_id, created_at)",
     ],
+    "016_worker_heartbeats.sql": [
+        "CREATE TABLE IF NOT EXISTS worker_heartbeats",
+        "worker_heartbeats_state_check",
+    ],
 }
 
 
@@ -88,9 +92,10 @@ def main() -> int:
         "013_audit_events.sql",
         "014_idempotency_keys.sql",
         "015_indexes.sql",
+        "016_worker_heartbeats.sql",
     ]
     actual_names = [path.name for path in files]
-    if actual_names != expected_names:
+    if actual_names[:16] != expected_names or actual_names != sorted(actual_names):
         fail(f"Migration order mismatch: {actual_names}")
 
     combined = []

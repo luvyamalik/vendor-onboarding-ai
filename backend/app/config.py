@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     login_rate_limit: str = "10/minute"
     submit_rate_limit: str = "10/hour"
     signed_url_rate_limit: str = "60/hour"
+    admin_review_rate_limit: str = "30/hour"
+    worker_poll_seconds: float = 2.0
     audit_hash_key: str = ""
     groq_api_key: str = ""
     groq_model: str = REQUIRED_GROQ_MODEL

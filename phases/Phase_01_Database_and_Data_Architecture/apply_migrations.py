@@ -1,13 +1,18 @@
-"""Apply Phase 1 migrations 001-015 in order.
+"""Apply numbered backend migrations in order.
 
 Loads DATABASE_URL from the process environment first, then from backend/.env.
-Does not claim success unless every file executes.
+Does not claim success unless every pending file executes.
 Never prints DATABASE_URL or other secret values.
+
+The live database originally had no project migration-history table. This
+runner creates `schema_migrations` if needed, records already-applied files
+from schema sentinels, and then applies only pending migrations.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -17,6 +22,32 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS_DIR = ROOT / "backend" / "migrations"
 ENV_PATH = ROOT / "backend" / ".env"
+MIGRATION_NAME = re.compile(r"^(\d{3})_.+\.sql$")
+
+# Sentinels let the runner recognise migrations that were applied before
+# schema_migrations existed. Historical SQL files are not re-executed.
+APPLIED_SENTINELS = {
+    "001_extensions.sql": "SELECT 1 FROM pg_extension WHERE extname = 'pgcrypto'",
+    "002_users.sql": "SELECT to_regclass('public.users')",
+    "003_vendors.sql": "SELECT to_regclass('public.vendors')",
+    "004_submissions.sql": "SELECT to_regclass('public.submissions')",
+    "005_vendors_current_submission_fk.sql": (
+        "SELECT 1 FROM pg_constraint WHERE conname = 'vendors_current_submission_id_fkey'"
+    ),
+    "006_vendor_master.sql": "SELECT to_regclass('public.vendor_master')",
+    "007_documents.sql": "SELECT to_regclass('public.documents')",
+    "008_processing_jobs.sql": "SELECT to_regclass('public.processing_jobs')",
+    "009_extraction_runs.sql": "SELECT to_regclass('public.extraction_runs')",
+    "010_extraction_pages.sql": "SELECT to_regclass('public.extraction_pages')",
+    "011_extraction_fields.sql": "SELECT to_regclass('public.extraction_fields')",
+    "012_validation_checks.sql": "SELECT to_regclass('public.validation_checks')",
+    "013_audit_events.sql": "SELECT to_regclass('public.audit_events')",
+    "014_idempotency_keys.sql": "SELECT to_regclass('public.idempotency_keys')",
+    "015_indexes.sql": (
+        "SELECT 1 FROM pg_class WHERE relname = 'submissions_status_submitted_at_idx'"
+    ),
+    "016_worker_heartbeats.sql": "SELECT to_regclass('public.worker_heartbeats')",
+}
 
 
 def load_environment() -> None:
@@ -30,14 +61,22 @@ def resolve_database_url() -> str:
 
 
 def migration_files() -> list[Path]:
-    files = sorted(MIGRATIONS_DIR.glob("*.sql"))
-    numbered = [path for path in files if path.name[:4] in {f"{i:03d}_" for i in range(1, 16)}]
-    if len(numbered) != 15:
-        raise SystemExit(f"Expected 15 numbered migrations, found {len(numbered)}")
-    for index, path in enumerate(numbered, start=1):
-        if not path.name.startswith(f"{index:03d}_"):
-            raise SystemExit(f"Migration order error: expected {index:03d}_*, found {path.name}")
-    return numbered
+    numbered: list[tuple[int, Path]] = []
+    for path in MIGRATIONS_DIR.glob("*.sql"):
+        match = MIGRATION_NAME.match(path.name)
+        if match:
+            numbered.append((int(match.group(1)), path))
+    numbered.sort(key=lambda item: item[0])
+    if not numbered:
+        raise SystemExit("No numbered migrations were found")
+    expected = 1
+    files: list[Path] = []
+    for number, path in numbered:
+        if number != expected:
+            raise SystemExit(f"Migration order error: expected {expected:03d}_*, found {path.name}")
+        files.append(path)
+        expected += 1
+    return files
 
 
 def missing_database_url_error() -> int:
@@ -60,6 +99,74 @@ def check_env_only() -> int:
     return 0
 
 
+def ensure_tracking_table(cur: psycopg.Cursor) -> None:
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS schema_migrations (
+            filename text PRIMARY KEY,
+            applied_at timestamptz NOT NULL DEFAULT now()
+        )
+        """
+    )
+
+
+def recorded_migrations(cur: psycopg.Cursor) -> set[str]:
+    cur.execute("SELECT to_regclass('public.schema_migrations')")
+    if cur.fetchone()[0] is None:
+        return set()
+    cur.execute("SELECT filename FROM schema_migrations")
+    return {row[0] for row in cur.fetchall()}
+
+
+def sentinel_applied(cur: psycopg.Cursor, filename: str) -> bool:
+    query = APPLIED_SENTINELS.get(filename)
+    if not query:
+        return False
+    cur.execute(query)
+    row = cur.fetchone()
+    return bool(row) and row[0] is not None
+
+
+def backfill_applied_migrations(cur: psycopg.Cursor, files: list[Path]) -> list[str]:
+    recorded = recorded_migrations(cur)
+    filled: list[str] = []
+    for path in files:
+        if path.name in recorded:
+            continue
+        if sentinel_applied(cur, path.name):
+            cur.execute(
+                "INSERT INTO schema_migrations (filename) VALUES (%s) ON CONFLICT DO NOTHING",
+                (path.name,),
+            )
+            filled.append(path.name)
+    return filled
+
+
+def pending_migrations(cur: psycopg.Cursor, files: list[Path]) -> list[Path]:
+    recorded = recorded_migrations(cur)
+    pending: list[Path] = []
+    for path in files:
+        if path.name in recorded or sentinel_applied(cur, path.name):
+            continue
+        pending.append(path)
+    return pending
+
+
+def migration_status(database_url: str) -> dict[str, list[str]]:
+    files = migration_files()
+    with psycopg.connect(database_url) as conn:
+        with conn.cursor() as cur:
+            recorded = recorded_migrations(cur)
+            applied = []
+            pending = []
+            for path in files:
+                if path.name in recorded or sentinel_applied(cur, path.name):
+                    applied.append(path.name)
+                else:
+                    pending.append(path.name)
+    return {"applied": applied, "pending": pending, "discovered": [path.name for path in files]}
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if "--check-env" in args:
@@ -70,14 +177,50 @@ def main(argv: list[str] | None = None) -> int:
         return missing_database_url_error()
 
     files = migration_files()
+    if "--dry-run" in args:
+        status = migration_status(database_url)
+        print("Discovered migrations:")
+        for name in status["discovered"]:
+            print(name)
+        print("Already applied:")
+        for name in status["applied"]:
+            print(name)
+        print("Pending:")
+        if status["pending"]:
+            for name in status["pending"]:
+                print(name)
+        else:
+            print("(none)")
+        print("Dry run completed. Migrations were not applied.")
+        return 0
+
+    applied_now: list[str] = []
+    skipped: list[str] = []
     with psycopg.connect(database_url) as conn:
         conn.autocommit = True
         with conn.cursor() as cur:
+            ensure_tracking_table(cur)
+            filled = backfill_applied_migrations(cur, files)
+            for name in filled:
+                print(f"Recorded already-applied {name}")
+            recorded = recorded_migrations(cur)
             for path in files:
+                if path.name in recorded:
+                    skipped.append(path.name)
+                    print(f"Skipping already-applied {path.name}")
+                    continue
                 sql = path.read_text(encoding="utf-8")
                 print(f"Applying {path.name}")
                 cur.execute(sql)
-    print("All 15 migrations applied.")
+                cur.execute(
+                    "INSERT INTO schema_migrations (filename) VALUES (%s) ON CONFLICT DO NOTHING",
+                    (path.name,),
+                )
+                applied_now.append(path.name)
+    print(
+        f"Migration run completed. Applied {len(applied_now)}. "
+        f"Skipped {len(skipped)}. Discovered {len(files)}."
+    )
     return 0
 
 

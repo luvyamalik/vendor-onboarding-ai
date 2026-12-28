@@ -11,6 +11,7 @@ from psycopg.types.json import Jsonb
 
 from app.db import get_connection
 from app.services.audit import hash_identifier, mask_account, mask_identifier, write_audit_event
+from app.services.jobs import lock_owned_job
 from app.validation.decision import decide
 from app.validation.engine import packet_from_submission, validate_packet
 from app.validation.formats import account_digits, normalize_identifier
@@ -170,9 +171,13 @@ def persist_validation(
     attempt: int | None = None,
     *,
     apply_decision: bool = True,
+    job_id: UUID | str | None = None,
+    worker_id: str | None = None,
 ) -> DecisionResult:
     with get_connection() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
+            if job_id is not None and worker_id is not None:
+                lock_owned_job(cur, job_id, worker_id)
             cur.execute("SELECT * FROM submissions WHERE id = %s FOR UPDATE", (str(submission_id),))
             submission = cur.fetchone()
             if submission is None:
@@ -218,7 +223,12 @@ def persist_validation(
                         )
                     except UniqueViolation:
                         conn.rollback()
-                        return persist_unique_conflict(submission_id, current_attempt)
+                        return persist_unique_conflict(
+                            submission_id,
+                            current_attempt,
+                            job_id=job_id,
+                            worker_id=worker_id,
+                        )
                     except CheckViolation as exc:
                         conn.rollback()
                         raise PersistenceConstraintError(
@@ -238,9 +248,17 @@ def persist_validation(
     return result
 
 
-def persist_unique_conflict(submission_id: UUID | str, attempt: int) -> DecisionResult:
+def persist_unique_conflict(
+    submission_id: UUID | str,
+    attempt: int,
+    *,
+    job_id: UUID | str | None = None,
+    worker_id: str | None = None,
+) -> DecisionResult:
     with get_connection() as conn:
         with conn.cursor(row_factory=dict_row) as cur:
+            if job_id is not None and worker_id is not None:
+                lock_owned_job(cur, job_id, worker_id)
             cur.execute("SELECT * FROM submissions WHERE id = %s FOR UPDATE", (str(submission_id),))
             submission = cur.fetchone()
             if submission is None:

@@ -26,6 +26,7 @@ class StorageBackend(Protocol):
     def delete_prefix(self, prefix: str) -> None: ...
     def create_signed_url(self, object_path: str, expires_in: int = SIGNED_URL_TTL_SECONDS) -> str: ...
     def object_exists(self, object_path: str) -> bool: ...
+    def download(self, object_path: str) -> bytes: ...
 
 
 class MemoryStorage:
@@ -55,6 +56,14 @@ class MemoryStorage:
 
     def object_exists(self, object_path: str) -> bool:
         return object_path in self.objects
+
+    def download(self, object_path: str) -> bytes:
+        if self.fail_on_path_contains and self.fail_on_path_contains in object_path:
+            raise StorageError("Storage download failed")
+        item = self.objects.get(object_path)
+        if item is None:
+            raise StorageError("Stored object was not found")
+        return item[0]
 
 
 class SupabaseStorage:
@@ -166,6 +175,19 @@ class SupabaseStorage:
         except httpx.HTTPError:
             return False
         return response.status_code == 200
+
+    def download(self, object_path: str) -> bytes:
+        try:
+            response = httpx.get(
+                f"{self.base_url}/storage/v1/object/{self.bucket}/{object_path}",
+                headers=self._headers(),
+                timeout=30.0,
+            )
+        except httpx.HTTPError as exc:
+            raise StorageError("Storage download failed") from exc
+        if response.status_code != 200 or not response.content:
+            raise StorageError("Storage download failed")
+        return response.content
 
 
 _STORAGE_OVERRIDE: StorageBackend | None = None

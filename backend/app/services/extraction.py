@@ -755,111 +755,150 @@ def _call_vision(
         return client.verify_vision(doc_type, candidates, images)
 
 
-def persist_extraction(
+def _write_extraction(
+    cur: Any,
     *,
     submission_id: UUID,
     document_id: UUID,
     attempt: int,
     result: ExtractionResult,
 ) -> str:
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO extraction_runs (
-                    submission_id, document_id, attempt, extraction_method, ocr_mean_confidence,
-                    text_char_count, pages_processed, used_vision_verification, detected_doc_type,
-                    doc_type_confidence, overall_confidence, raw_text, groq_response, status,
-                    error_message, model_name
-                )
-                VALUES (
-                    %s, %s, %s, %s, %s,
-                    %s, %s, %s, %s,
-                    %s, %s, %s, %s, %s,
-                    %s, %s
-                )
-                ON CONFLICT (document_id, attempt) DO NOTHING
-                RETURNING id
-                """,
-                (
-                    submission_id,
-                    document_id,
-                    attempt,
-                    result.extraction_method,
-                    result.ocr_mean_confidence,
-                    result.text_char_count,
-                    result.pages_processed,
-                    result.used_vision_verification,
-                    result.detected_doc_type,
-                    result.doc_type_confidence,
-                    result.overall_confidence,
-                    result.raw_text,
-                    Jsonb(result.groq_response),
-                    result.status,
-                    result.error_message,
-                    result.model_name,
-                ),
+    cur.execute(
+        """
+        INSERT INTO extraction_runs (
+            submission_id, document_id, attempt, extraction_method, ocr_mean_confidence,
+            text_char_count, pages_processed, used_vision_verification, detected_doc_type,
+            doc_type_confidence, overall_confidence, raw_text, groq_response, status,
+            error_message, model_name
+        )
+        VALUES (
+            %s, %s, %s, %s, %s,
+            %s, %s, %s, %s,
+            %s, %s, %s, %s, %s,
+            %s, %s
+        )
+        ON CONFLICT (document_id, attempt) DO NOTHING
+        RETURNING id
+        """,
+        (
+            submission_id,
+            document_id,
+            attempt,
+            result.extraction_method,
+            result.ocr_mean_confidence,
+            result.text_char_count,
+            result.pages_processed,
+            result.used_vision_verification,
+            result.detected_doc_type,
+            result.doc_type_confidence,
+            result.overall_confidence,
+            result.raw_text,
+            Jsonb(result.groq_response),
+            result.status,
+            result.error_message,
+            result.model_name,
+        ),
+    )
+    row = cur.fetchone()
+    if row is None:
+        cur.execute(
+            "SELECT id FROM extraction_runs WHERE document_id = %s AND attempt = %s",
+            (document_id, attempt),
+        )
+        existing = cur.fetchone()
+        return str(existing[0] if not isinstance(existing, dict) else existing["id"])
+    run_id = row[0] if not isinstance(row, dict) else row["id"]
+    for page in result.pages:
+        cur.execute(
+            """
+            INSERT INTO extraction_pages (
+                extraction_run_id, page_number, extraction_method, raw_text,
+                ocr_mean_confidence, rotation_applied, render_dpi, char_count, status
             )
-            row = cur.fetchone()
-            if row is None:
-                cur.execute(
-                    "SELECT id FROM extraction_runs WHERE document_id = %s AND attempt = %s",
-                    (document_id, attempt),
-                )
-                existing = cur.fetchone()
-                conn.commit()
-                return str(existing[0])
-            run_id = row[0]
-            for page in result.pages:
-                cur.execute(
-                    """
-                    INSERT INTO extraction_pages (
-                        extraction_run_id, page_number, extraction_method, raw_text,
-                        ocr_mean_confidence, rotation_applied, render_dpi, char_count, status
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (extraction_run_id, page_number) DO NOTHING
-                    """,
-                    (
-                        run_id,
-                        page.page_number,
-                        page.extraction_method,
-                        page.raw_text,
-                        page.ocr_mean_confidence,
-                        page.rotation_applied,
-                        page.render_dpi,
-                        page.char_count,
-                        page.status,
-                    ),
-                )
-            for item in result.fields:
-                cur.execute(
-                    """
-                    INSERT INTO extraction_fields (
-                        extraction_run_id, field_name, raw_value, normalized_value, page_number,
-                        evidence_snippet, ocr_supported, vision_supported, format_valid,
-                        groq_confidence, combined_confidence, source
-                    )
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                    ON CONFLICT (extraction_run_id, field_name) DO NOTHING
-                    """,
-                    (
-                        run_id,
-                        item.field_name,
-                        item.raw_value,
-                        item.normalized_value,
-                        item.page_number,
-                        item.evidence_snippet,
-                        item.ocr_supported,
-                        item.vision_supported,
-                        item.format_valid,
-                        item.groq_confidence,
-                        item.combined_confidence,
-                        item.source,
-                    ),
-                )
-        conn.commit()
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (extraction_run_id, page_number) DO NOTHING
+            """,
+            (
+                run_id,
+                page.page_number,
+                page.extraction_method,
+                page.raw_text,
+                page.ocr_mean_confidence,
+                page.rotation_applied,
+                page.render_dpi,
+                page.char_count,
+                page.status,
+            ),
+        )
+    for item in result.fields:
+        cur.execute(
+            """
+            INSERT INTO extraction_fields (
+                extraction_run_id, field_name, raw_value, normalized_value, page_number,
+                evidence_snippet, ocr_supported, vision_supported, format_valid,
+                groq_confidence, combined_confidence, source
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (extraction_run_id, field_name) DO NOTHING
+            """,
+            (
+                run_id,
+                item.field_name,
+                item.raw_value,
+                item.normalized_value,
+                item.page_number,
+                item.evidence_snippet,
+                item.ocr_supported,
+                item.vision_supported,
+                item.format_valid,
+                item.groq_confidence,
+                item.combined_confidence,
+                item.source,
+            ),
+        )
     return str(run_id)
+
+
+def persist_extraction(
+    *,
+    submission_id: UUID,
+    document_id: UUID,
+    attempt: int,
+    result: ExtractionResult,
+    job_id: UUID | str | None = None,
+    worker_id: str | None = None,
+    cur: Any | None = None,
+) -> str:
+    """Persist extraction evidence.
+
+    Phase 5 callers omit job ownership. Worker callers pass job_id and
+    worker_id so the insert is fenced by a locked, unexpired lease.
+    """
+    if cur is not None:
+        if job_id is not None and worker_id is not None:
+            from app.services.jobs import lock_owned_job
+
+            lock_owned_job(cur, job_id, worker_id)
+        return _write_extraction(
+            cur,
+            submission_id=submission_id,
+            document_id=document_id,
+            attempt=attempt,
+            result=result,
+        )
+    with get_connection() as conn:
+        with conn.cursor() as owned_cur:
+            run_id = persist_extraction(
+                submission_id=submission_id,
+                document_id=document_id,
+                attempt=attempt,
+                result=result,
+                job_id=job_id,
+                worker_id=worker_id,
+                cur=owned_cur,
+            )
+        conn.commit()
+    return run_id
 
 
 def extract_document(
