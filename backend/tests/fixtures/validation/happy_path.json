@@ -1,0 +1,61 @@
+{
+  "expected_decision": "approved",
+  "form": {
+    "legal_name": "Northstar Components Private Limited",
+    "pan": "AABCT1234C",
+    "gstin": "27AABCT1234C1ZW",
+    "cin": "U25190MH2018PTC654321",
+    "registered_address": "22 Industrial Estate, Pune, Maharashtra 411001",
+    "contact_name": "Priya Shah",
+    "email": "phase6.vendor@test.local",
+    "phone": "9876543210",
+    "account_holder_name": "Northstar Components Private Limited",
+    "account_number": "123456789012",
+    "ifsc": "HDFC0001234"
+  },
+  "documents": ["pan_card", "gst_certificate", "incorporation_certificate", "bank_proof"],
+  "extractions": {
+    "pan_card": {
+      "status": "success",
+      "detected_doc_type": "pan_card",
+      "overall_confidence": 0.9,
+      "raw_text": "Northstar Components Private Limited AABCT1234C",
+      "fields": {
+        "legal_name": "Northstar Components Private Limited",
+        "pan": "AABCT1234C"
+      }
+    },
+    "gst_certificate": {
+      "status": "success",
+      "detected_doc_type": "gst_certificate",
+      "overall_confidence": 0.9,
+      "raw_text": "GST CERTIFICATE Northstar Components Private Limited GSTIN 27AABCT1234C1ZW PAN AABCT1234C 22 Industrial Estate, Pune, Maharashtra 411001",
+      "fields": {
+        "legal_name": "Northstar Components Private Limited",
+        "gstin": "27AABCT1234C1ZW",
+        "pan": "AABCT1234C"
+      }
+    },
+    "incorporation_certificate": {
+      "status": "success",
+      "detected_doc_type": "incorporation_certificate",
+      "overall_confidence": 0.9,
+      "raw_text": "Northstar Components Private Limited U25190MH2018PTC654321",
+      "fields": {
+        "legal_name": "Northstar Components Private Limited",
+        "cin": "U25190MH2018PTC654321"
+      }
+    },
+    "bank_proof": {
+      "status": "success",
+      "detected_doc_type": "bank_proof",
+      "overall_confidence": 0.9,
+      "raw_text": "Northstar Components Private Limited 123456789012 HDFC0001234",
+      "fields": {
+        "account_holder": "Northstar Components Private Limited",
+        "account_number": "123456789012",
+        "ifsc": "HDFC0001234"
+      }
+    }
+  }
+}

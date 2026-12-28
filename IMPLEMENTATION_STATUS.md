@@ -3,8 +3,8 @@
 Live progress tracker. Update this file after every phase or implementation session.
 
 **Last updated:** 2026-12-28
-**Current assigned phase:** Phase 5 — OCR and Document Extraction.
-**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. Phase 4 upload APIs and live private Supabase Storage are verified. Phase 5 hybrid extraction, live Tesseract OCR, and live Groq extraction are verified. No worker or frontend exists.
+**Current assigned phase:** Phase 6 — Validation and Decision Engine.
+**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. Phase 4 upload APIs and live private Supabase Storage are verified. Phase 5 hybrid extraction, live Tesseract OCR, and live Groq extraction are verified. Phase 6 deterministic validation and decision logic is implemented and callable from tests. No worker or frontend exists.
 
 Status values: `Not Started` / `In Progress` / `Blocked` / `Completed`
 
@@ -22,14 +22,14 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 3 | Authentication and Authorization | Completed |
 | 4 | Document Upload and Storage | Completed |
 | 5 | OCR and Document Extraction | Completed |
-| 6 | Validation and Decision Engine | Not Started |
+| 6 | Validation and Decision Engine | Completed |
 | 7 | Background Processing and Reliability | Not Started |
 | 8 | Vendor Portal | Not Started |
 | 9 | Admin Portal and Review Operations | Not Started |
 | 10 | Security, Monitoring and Production Deployment | Not Started |
 | 11 | End-to-End Testing and Production Release | Not Started |
 
-Phase 5 is Completed. Live Tesseract OCR, live Groq text extraction, and live Groq vision verification succeeded on synthetic documents. Evidence was persisted in Postgres. Phase 6 has not been started.
+Phase 6 is Completed. The deterministic validation and decision engine consumes Phase 5 extraction evidence, records check results, and writes Approved, Pending, or Rejected outcomes without calling Groq. Phase 7 has not been started.
 
 ---
 
@@ -76,6 +76,12 @@ Present after Phase 4 application work:
 - Upload tests in `backend/tests/test_upload.py`
 - Phase 4 pins for `python-multipart` and Pillow
 
+Present after Phase 6:
+
+- Deterministic validation modules in `backend/app/validation/`
+- Phase 6 tests in `backend/tests/test_validation.py`
+- Edge-case fixture packets in `backend/tests/fixtures/validation/`
+
 Not present:
 
 - `frontend/`
@@ -85,7 +91,7 @@ Not present:
 
 `backend/.env` exists locally and is gitignored. Secret values are not recorded here. Local `JWT_SECRET`, `SUPABASE_URL`, the storage key, and `GROQ_API_KEY` are set. `GROQ_MODEL` is `qwen/qwen3.8-27b`. Tesseract `eng` is installed.
 
-Readiness: **not ready for feature demo**. Login, live upload, and live extraction work. Worker, validation engine, and portals are not implemented.
+Readiness: **not ready for feature demo**. Login, live upload, live extraction, and deterministic validation work when invoked from tests. Worker and portals are not implemented.
 
 ---
 
@@ -226,7 +232,7 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 | Known issues | `needs_review` is persisted through the 0.60 confidence cap because `extraction_fields` has no such column. Extraction mode is stored in `groq_response` and `model_name`. Live text/vision disagreement was not induced on a synthetic sample. Isolated dummy extraction rows remain because documents are immutable. Groq HTTP 429 can occur if live calls are issued too quickly. GSTIN/PAN consistency remains a Phase 6 validation check. Production Docker Tesseract packaging remains a Phase 10 task. |
 | Tests executed and results | Full suite after pre-commit corrections: 73 ran, OK, 0 failed, 0 skipped. Live Tesseract OCR tests passed. GST conditional PAN, document-timeout, and `GROQ_MODEL` tests passed with mocked or fixture interpretation. Previously recorded live Groq extraction remains separate evidence. See `phases/Phase_05_OCR_and_Document_Extraction/TEST_RESULTS.md`. |
 | Files created or modified | `backend/app/services/pdf_text.py`, `pdf_render.py`, `ocr.py`, `image_prep.py`, `extraction.py`; `backend/app/schemas/extraction.py`; `backend/app/config.py`; `backend/tests/test_extraction.py`; `backend/tests/fixtures/regression/`; updated `health.py`, `main.py`, `requirements.txt`, `.env.example`, `test_foundation.py`; Phase 5 README and TEST_RESULTS.md; this status file; `phases/README.md`. `ARCHITECTURE.md` and Phase 1 migrations were not modified. |
-| Dependencies or blockers | None for Phase 5. Phase 6 still requires explicit assignment. |
+| Dependencies or blockers | None for Phase 5. Phase 6 was later assigned and completed. |
 | Date of last update | 2026-12-28 |
 
 ---
@@ -235,14 +241,14 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 
 | Field | Value |
 |---|---|
-| Status | Not Started |
-| Tasks completed | None |
-| Tasks pending | Format checks; cross-document checks; duplicate detection; bank matching; deterministic decisions |
-| Known issues | No validation engine exists |
-| Tests executed and results | None |
-| Files created or modified | None |
-| Dependencies or blockers | Phase 5 incomplete |
-| Date of last update | 2026-12-27 |
+| Status | Completed |
+| Tasks completed | Format, checksum, name, bank, cross-document, and duplicate checks; confident-evidence rejection; masked-account review; deterministic Approved/Pending/Rejected decisions; template explanations and `correction_fields`; persistence of checks, decisions, audit events, and approved master rows; Phase 6 tests; Phase 2–5 regression; audit corrections for missing bank evidence, uniqueness races, in-flight normalization, the 0.70 field-confidence gate, `needs_human_review`, rejected `correction_fields`, and duplicate audit vendor references |
+| Tasks pending | None for Phase 6 |
+| Known issues | Architecture section 8.7 refers to a previous check-code matrix that is not listed in the current `ARCHITECTURE.md`; derived codes are documented in the Phase 6 README. Address comparison uses GST `raw_text` because extraction has no address field. Worker wiring remains Phase 7. Isolated dummy persistence rows remain. Concurrent unique-index tests hide in-flight identifier matches so both packets can reach approval. |
+| Tests executed and results | Full suite: 126 ran, OK, 0 failed, 0 skipped. Phase 6: 53/53 PASS. Live OCR tests ran with Tesseract `eng`. See `phases/Phase_06_Validation_and_Decision_Engine/TEST_RESULTS.md`. |
+| Files created or modified | `backend/app/validation/`; `backend/tests/test_validation.py`; `backend/tests/fixtures/validation/`; Phase 6 README and TEST_RESULTS.md; this status file; `phases/README.md`. `ARCHITECTURE.md`, Phase 1 migrations, authentication, upload, and Phase 5 extraction modules were not modified. |
+| Dependencies or blockers | None for Phase 6. Phase 7 still requires explicit assignment. |
+| Date of last update | 2026-12-28 |
 
 ---
 
@@ -256,8 +262,8 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 | Known issues | No worker exists |
 | Tests executed and results | None |
 | Files created or modified | None |
-| Dependencies or blockers | Phases 4–6 incomplete |
-| Date of last update | 2026-12-27 |
+| Dependencies or blockers | Phases 4–6 are Completed. Phase 7 still requires explicit assignment. |
+| Date of last update | 2026-12-28 |
 
 ---
 
@@ -544,13 +550,32 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 - Full regression suite: 73 ran, OK, 0 failed, 0 skipped. Live Tesseract and `eng` checks remained `ok`.
 - Did not start Phase 6. Did not modify `ARCHITECTURE.md` or Phase 1 migrations. Did not commit.
 
+### 2026-12-28 — Phase 6 validation and decision engine
+
+- Confirmed Phase 5 is Completed and committed as `61581b1`. The working tree was clean at Phase 6 start.
+- Implemented deterministic format, name, bank, cross-document, duplicate, and decision modules. Groq is not used for approval, rejection, or pending decisions.
+- Reused existing `validation_checks`, `extraction_fields`, `extraction_runs`, `submissions`, `vendor_master`, and `audit_events`. No migration was added.
+- Full regression suite: 101 ran, OK, 0 failed, 0 skipped. Phase 6 tests: 28/28 PASS, including the four architecture edge-case fixtures.
+- Demo queued submission remained `queued`. Apex `vendor_master` was not modified.
+- Did not start Phase 7. Did not add validation API endpoints. Did not commit.
+
+### 2026-12-28 — Phase 6 audit corrections
+
+- Missing, failed, or low-confidence bank extraction no longer rejects a name mismatch. Form holder names are not used as bank-proof evidence.
+- Decision persistence locks the submission first, re-checks PAN/GSTIN/CIN, normalizes master identifiers, and records `DUPLICATE_CONFIRMED` after a unique-index race.
+- In-flight PAN, GSTIN, and CIN comparisons normalize both sides without rewriting stored values.
+- Approval now requires field confidence ≥ 0.70 and OCR or vision support.
+- `needs_human_review` follows architecture section 8.11. Rejected decisions return no `correction_fields`. Duplicate audit events include `matched_vendor_id`.
+- Full regression suite: 126 ran, OK, 0 failed, 0 skipped. Phase 6: 53/53 PASS. Live OCR tests ran. This was not live Groq verification.
+- Apex `vendor_master` and the demo queued submission were not modified. Did not start Phase 7. Did not commit.
+
 ---
 
 ## Open decisions
 
 1. `ARCHITECTURE.md` section 14 still describes a three-day calendar. Confirm that day-to-day execution now follows the 12-phase roadmap.
 2. Confirm whether Phase 10 should use a separate Render worker service or the architecture’s co-located worker fallback.
-3. Phase 5 is Completed. Phase 6 still requires explicit assignment.
+3. Phase 6 is Completed. Phase 7 still requires explicit assignment.
 4. Initialise Git and create an initial commit. This remains outstanding; Phase 1 files were created after explicit assignment.
 5. Install Node.js LTS before Phase 8 and Docker before local Phase 10 image builds.
 6. Confirm Render and Vercel credentials before Phase 10. Missing local credentials do not prove those accounts are absent.

@@ -1,0 +1,65 @@
+{
+  "expected_decision": "rejected",
+  "form": {
+    "legal_name": "Apex Industrial Supplies Pvt. Ltd.",
+    "pan": "AABCA1234C",
+    "gstin": "27AABCA1234C1ZF",
+    "cin": "U25190MH2018PTC123456",
+    "registered_address": "14 MIDC Road, Pune, Maharashtra 411019",
+    "contact_name": "Rahul Mehta",
+    "email": "apex.duplicate@test.local",
+    "phone": "9876501234",
+    "account_holder_name": "Apex Industrial Supplies Pvt. Ltd.",
+    "account_number": "50200099998888",
+    "ifsc": "HDFC0001234"
+  },
+  "documents": ["pan_card", "gst_certificate", "incorporation_certificate", "bank_proof"],
+  "master_matches": [
+    {"kind": "master", "vendor_id": "apex", "field_name": "pan", "value": "AABCA1234C"},
+    {"kind": "master", "vendor_id": "apex", "field_name": "gstin", "value": "27AABCA1234C1ZF"}
+  ],
+  "extractions": {
+    "pan_card": {
+      "status": "success",
+      "detected_doc_type": "pan_card",
+      "overall_confidence": 0.9,
+      "raw_text": "Apex Industrial Supplies Pvt. Ltd. AABCA1234C",
+      "fields": {
+        "legal_name": "Apex Industrial Supplies Pvt. Ltd.",
+        "pan": "AABCA1234C"
+      }
+    },
+    "gst_certificate": {
+      "status": "success",
+      "detected_doc_type": "gst_certificate",
+      "overall_confidence": 0.9,
+      "raw_text": "GST CERTIFICATE Apex Industrial Supplies Pvt. Ltd. GSTIN 27AABCA1234C1ZF PAN AABCA1234C 14 MIDC Road, Pune, Maharashtra 411019",
+      "fields": {
+        "legal_name": "Apex Industrial Supplies Pvt. Ltd.",
+        "gstin": "27AABCA1234C1ZF",
+        "pan": "AABCA1234C"
+      }
+    },
+    "incorporation_certificate": {
+      "status": "success",
+      "detected_doc_type": "incorporation_certificate",
+      "overall_confidence": 0.9,
+      "raw_text": "Apex Industrial Supplies Pvt. Ltd. U25190MH2018PTC123456",
+      "fields": {
+        "legal_name": "Apex Industrial Supplies Pvt. Ltd.",
+        "cin": "U25190MH2018PTC123456"
+      }
+    },
+    "bank_proof": {
+      "status": "success",
+      "detected_doc_type": "bank_proof",
+      "overall_confidence": 0.9,
+      "raw_text": "Apex Industrial Supplies Pvt. Ltd. 50200099998888 HDFC0001234",
+      "fields": {
+        "account_holder": "Apex Industrial Supplies Pvt. Ltd.",
+        "account_number": "50200099998888",
+        "ifsc": "HDFC0001234"
+      }
+    }
+  }
+}
