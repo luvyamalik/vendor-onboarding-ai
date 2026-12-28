@@ -30,7 +30,7 @@ Do not copy or split the backend or frontend into phase folders. When a phase ch
 | `Phase_02_Backend_Foundation_and_API` | Completed |
 | `Phase_03_Authentication_and_Authorization` | Completed |
 | `Phase_04_Document_Upload_and_Storage` | Completed |
-| `Phase_05_OCR_and_Document_Extraction` | Not Started |
+| `Phase_05_OCR_and_Document_Extraction` | Completed |
 | `Phase_06_Validation_and_Decision_Engine` | Not Started |
 | `Phase_07_Background_Processing_and_Reliability` | Not Started |
 | `Phase_08_Vendor_Portal` | Not Started |
@@ -39,3 +39,5 @@ Do not copy or split the backend or frontend into phase folders. When a phase ch
 | `Phase_11_End_to_End_Testing_and_Production_Release` | Not Started |
 
 Phase documentation, deliverable records, and phase tests belong in the matching folder. Application code stays in `backend/` and `frontend/`. Do not start a later phase until it is explicitly assigned.
+
+Phase 5 remains Completed after the pre-commit corrections for GST conditional PAN handling, the 540-second document timeout, and `GROQ_MODEL` validation. Phase 6 has not been started.

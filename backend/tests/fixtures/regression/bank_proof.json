@@ -1,0 +1,26 @@
+{
+  "extraction_mode": "fixture",
+  "fixture_id": "bank_proof_clear_v1",
+  "interpretation": {
+    "document_type": "bank_proof",
+    "classification_confidence": 0.94,
+    "account_holder": {
+      "value": "Phase Five Testing Private Limited",
+      "confidence": 0.92,
+      "page_number": 1,
+      "evidence_snippet": "Phase Five Testing Private Limited"
+    },
+    "account_number": {
+      "value": "123456789012",
+      "confidence": 0.93,
+      "page_number": 1,
+      "evidence_snippet": "account ending 9012"
+    },
+    "ifsc": {
+      "value": "HDFC0001234",
+      "confidence": 0.94,
+      "page_number": 1,
+      "evidence_snippet": "HDFC0001234"
+    }
+  }
+}

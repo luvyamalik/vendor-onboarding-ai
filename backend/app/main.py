@@ -21,6 +21,7 @@ from app.config import get_settings
 from app.logging_setup import configure_logging, redact_text
 from app.rate_limit import limiter, rate_limit_exceeded_handler
 from app.schemas.errors import error_payload
+from app.services.ocr import configure_tesseract
 
 logger = logging.getLogger("app.main")
 
@@ -78,10 +79,11 @@ def _safe_validation_errors(errors: list[Any]) -> list[Any]:
 def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
+    configure_tesseract()
 
     app = FastAPI(
         title="Vendor Onboarding AI",
-        version="0.4.0",
+        version="0.5.0",
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",

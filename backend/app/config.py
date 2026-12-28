@@ -10,11 +10,12 @@ from functools import lru_cache
 from pathlib import Path
 
 from dotenv import load_dotenv
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 ENV_PATH = BACKEND_DIR / ".env"
+REQUIRED_GROQ_MODEL = "qwen/qwen3.8-27b"
 
 
 def load_environment() -> None:
@@ -45,7 +46,7 @@ class Settings(BaseSettings):
     signed_url_rate_limit: str = "60/hour"
     audit_hash_key: str = ""
     groq_api_key: str = ""
-    groq_model: str = "qwen/qwen3.8-27b"
+    groq_model: str = REQUIRED_GROQ_MODEL
     extraction_mode: str = "live"
     tesseract_cmd: str = ""
     tessdata_prefix: str = ""
@@ -55,6 +56,14 @@ class Settings(BaseSettings):
     job_timeout_seconds: int = 2400
     worker_id: str = ""
     log_level: str = Field(default="INFO")
+
+    @field_validator("groq_model", mode="before")
+    @classmethod
+    def validate_groq_model(cls, value: object) -> str:
+        model = str(value or "").strip() or REQUIRED_GROQ_MODEL
+        if model != REQUIRED_GROQ_MODEL:
+            raise ValueError("GROQ_MODEL must be qwen/qwen3.8-27b.")
+        return model
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -69,6 +78,7 @@ class Settings(BaseSettings):
             "supabase_url_set": bool(self.supabase_url.strip()),
             "supabase_storage_bucket": self.supabase_storage_bucket,
             "extraction_mode": self.extraction_mode,
+            "groq_model": self.groq_model,
             "pdf_page_cap": self.pdf_page_cap,
             "jwt_secret_set": bool(self.jwt_secret.strip()),
             "jwt_expire_minutes": self.jwt_expire_minutes,

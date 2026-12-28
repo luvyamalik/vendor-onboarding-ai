@@ -1,7 +1,6 @@
 """Health-check endpoint.
 
-Reports a real database ping and, in Phase 4, storage status.
-Tesseract remains not_checked until Phase 5.
+Reports database, storage, and Tesseract availability.
 """
 
 from __future__ import annotations
@@ -10,6 +9,7 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from app.db import ping_database
+from app.services.ocr import ping_tesseract, ping_tesseract_eng
 from app.services.storage import ping_storage
 
 router = APIRouter(tags=["health"])
@@ -19,11 +19,19 @@ router = APIRouter(tags=["health"])
 def health() -> JSONResponse:
     database_ok = ping_database()
     storage_status = ping_storage()
-    healthy = database_ok and storage_status != "error"
+    tesseract_status = ping_tesseract()
+    tesseract_eng_status = ping_tesseract_eng()
+    healthy = (
+        database_ok
+        and storage_status != "error"
+        and tesseract_status == "ok"
+        and tesseract_eng_status == "ok"
+    )
     payload = {
         "status": "ok" if healthy else "error",
         "database": "ok" if database_ok else "error",
-        "tesseract": "not_checked",
+        "tesseract": tesseract_status,
+        "tesseract_eng": tesseract_eng_status,
         "storage": storage_status,
     }
     return JSONResponse(status_code=200 if healthy else 503, content=payload)

@@ -2,9 +2,9 @@
 
 Live progress tracker. Update this file after every phase or implementation session.
 
-**Last updated:** 2026-12-27  
-**Current assigned phase:** Phase 4 — Document Upload and Storage.  
-**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. Phase 4 upload APIs and live private Supabase Storage are verified. No worker, OCR, or frontend exists.
+**Last updated:** 2026-12-28
+**Current assigned phase:** Phase 5 — OCR and Document Extraction.
+**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. Phase 4 upload APIs and live private Supabase Storage are verified. Phase 5 hybrid extraction, live Tesseract OCR, and live Groq extraction are verified. No worker or frontend exists.
 
 Status values: `Not Started` / `In Progress` / `Blocked` / `Completed`
 
@@ -21,7 +21,7 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 2 | Backend Foundation and API | Completed |
 | 3 | Authentication and Authorization | Completed |
 | 4 | Document Upload and Storage | Completed |
-| 5 | OCR and Document Extraction | Not Started |
+| 5 | OCR and Document Extraction | Completed |
 | 6 | Validation and Decision Engine | Not Started |
 | 7 | Background Processing and Reliability | Not Started |
 | 8 | Vendor Portal | Not Started |
@@ -29,7 +29,7 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 10 | Security, Monitoring and Production Deployment | Not Started |
 | 11 | End-to-End Testing and Production Release | Not Started |
 
-Phase 4 is Completed. A seeded vendor submitted four dummy documents to the private `vendor-docs` bucket, signed URL access and expiry were verified, and live failure cleanup left previous files intact. Phase 5 has not been started.
+Phase 5 is Completed. Live Tesseract OCR, live Groq text extraction, and live Groq vision verification succeeded on synthetic documents. Evidence was persisted in Postgres. Phase 6 has not been started.
 
 ---
 
@@ -80,13 +80,12 @@ Not present:
 
 - `frontend/`
 - `demo-docs/`
-- Worker, OCR, Docker, root README
-- Full application `requirements.txt` with later-phase packages
-- Live-verified private Storage bucket `vendor-docs`
+- Worker, Docker, root README
+- Frontend
 
-`backend/.env` exists locally and is gitignored. Secret values are not recorded here. Local `JWT_SECRET`, `SUPABASE_URL`, and the storage key are set.
+`backend/.env` exists locally and is gitignored. Secret values are not recorded here. Local `JWT_SECRET`, `SUPABASE_URL`, the storage key, and `GROQ_API_KEY` are set. `GROQ_MODEL` is `qwen/qwen3.8-27b`. Tesseract `eng` is installed.
 
-Readiness: **not ready for feature demo**. Login and live upload APIs exist. OCR, worker, and portals are not implemented.
+Readiness: **not ready for feature demo**. Login, live upload, and live extraction work. Worker, validation engine, and portals are not implemented.
 
 ---
 
@@ -221,14 +220,14 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 
 | Field | Value |
 |---|---|
-| Status | Not Started |
-| Tasks completed | None |
-| Tasks pending | PyMuPDF text extraction; pypdfium2 rendering; Tesseract OCR; Groq interpretation and vision verification; evidence persistence; confidence gates |
-| Known issues | Tesseract is not installed. `GROQ_API_KEY` is unset. |
-| Tests executed and results | None |
-| Files created or modified | None |
-| Dependencies or blockers | Phase 4 Completed; Phase 5 not assigned; Tesseract missing; Groq key unset |
-| Date of last update | 2026-12-27 |
+| Status | Completed |
+| Tasks completed | Hybrid extraction modules; native PDF routing; OCR retry/rotation/timeouts; Groq `httpx` client with Pydantic validation; vision verification; combined confidence; fixture mode; evidence persistence; health Tesseract and `eng` checks; live Tesseract OCR; live Groq text and vision extraction; Phase 5 tests; Phase 2–4 regression; GST conditional PAN handling; 540-second document timeout across Groq calls; `GROQ_MODEL` validation |
+| Tasks pending | None for Phase 5 |
+| Known issues | `needs_review` is persisted through the 0.60 confidence cap because `extraction_fields` has no such column. Extraction mode is stored in `groq_response` and `model_name`. Live text/vision disagreement was not induced on a synthetic sample. Isolated dummy extraction rows remain because documents are immutable. Groq HTTP 429 can occur if live calls are issued too quickly. GSTIN/PAN consistency remains a Phase 6 validation check. Production Docker Tesseract packaging remains a Phase 10 task. |
+| Tests executed and results | Full suite after pre-commit corrections: 73 ran, OK, 0 failed, 0 skipped. Live Tesseract OCR tests passed. GST conditional PAN, document-timeout, and `GROQ_MODEL` tests passed with mocked or fixture interpretation. Previously recorded live Groq extraction remains separate evidence. See `phases/Phase_05_OCR_and_Document_Extraction/TEST_RESULTS.md`. |
+| Files created or modified | `backend/app/services/pdf_text.py`, `pdf_render.py`, `ocr.py`, `image_prep.py`, `extraction.py`; `backend/app/schemas/extraction.py`; `backend/app/config.py`; `backend/tests/test_extraction.py`; `backend/tests/fixtures/regression/`; updated `health.py`, `main.py`, `requirements.txt`, `.env.example`, `test_foundation.py`; Phase 5 README and TEST_RESULTS.md; this status file; `phases/README.md`. `ARCHITECTURE.md` and Phase 1 migrations were not modified. |
+| Dependencies or blockers | None for Phase 5. Phase 6 still requires explicit assignment. |
+| Date of last update | 2026-12-28 |
 
 ---
 
@@ -513,14 +512,46 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 - Did not modify `ARCHITECTURE.md`. Did not start Phase 5. Did not commit.
 - Phase 4 marked Completed.
 
+### 2026-12-28 — Phase 5 OCR and document extraction
+
+- Confirmed Phase 4 is Completed and committed as `1ffe8cd`. The working tree was clean at Phase 5 start.
+- Confirmed Tesseract and `eng` are missing, `GROQ_API_KEY` is unset, and `GROQ_MODEL` is `qwen/qwen3.8-27b`. Secret values were not printed.
+- Implemented hybrid extraction, fixture mode, evidence persistence, and health Tesseract/`eng` reporting.
+- Automated suite: 58 ran, OK, 4 live OCR tests skipped. Phase 2–4 regression passed.
+- Live native PDF extraction succeeded on a dummy sample. Fixture evidence persisted in Postgres with mode `fixture`, confidence `0.9`, and status `success`.
+- Live Tesseract, live OCR, and live Groq extraction were not demonstrated.
+- `/api/health` returned HTTP 503 with `database=ok`, `storage=ok`, `tesseract=error`, and `tesseract_eng=error`.
+- Did not use the existing queued vendor submission. Did not modify `ARCHITECTURE.md` or Phase 1 migrations. Did not start Phase 6. Did not commit.
+- Phase 5 marked Blocked.
+
+### 2026-12-28 — Phase 5 live Groq verification
+
+- Confirmed `EXTRACTION_MODE=live`, `GROQ_API_KEY` set, and `GROQ_MODEL=qwen/qwen3.8-27b`. Secret values were not printed.
+- Confirmed Tesseract `v5.5.6` and `eng` are available. `/api/health` returned HTTP 200 with database, storage, Tesseract, and `eng` ok.
+- First live Groq calls reached the API, but Pydantic rejected object-shaped `document_type` and `classification_confidence`. Prompt rules and payload normalization were corrected. HTTP 429 backoff was increased.
+- Live `extract_document()` succeeded on synthetic PAN, GST, incorporation, and bank PDFs. Required fields matched the dummy source values. A PAN PDF with the identifier omitted returned `low_confidence` and left PAN null.
+- Live PNG OCR triggered Groq vision verification. Vision supported the extracted PAN and legal name.
+- Successful live runs were persisted with method, page evidence, field evidence, confidence `0.9`, status `success`, and mode `live`.
+- Full regression suite: 63 ran, OK, 0 failed, 0 skipped.
+- Did not install the Groq SDK. Did not use the existing queued vendor submission. Did not modify `ARCHITECTURE.md` or Phase 1 migrations. Did not start Phase 6. Did not commit.
+- Phase 5 marked Completed.
+
+### 2026-12-28 — Phase 5 pre-commit corrections
+
+- GST certificates now require PAN only when a standalone PAN or PAN label is visible in the source text, or when vision reports PAN as visible. PAN is not inferred from GSTIN. A GST certificate with no visible PAN can still succeed.
+- The 540-second document deadline now covers page extraction, Groq interpretation, and vision verification. Remaining time is checked before each expensive operation, and Groq HTTP timeouts cannot exceed the remaining deadline.
+- `GROQ_MODEL` is validated during settings loading. The default remains `qwen/qwen3.8-27b`. Any other value is rejected with an explicit configuration error. The API key is not included in that error.
+- Full regression suite: 73 ran, OK, 0 failed, 0 skipped. Live Tesseract and `eng` checks remained `ok`.
+- Did not start Phase 6. Did not modify `ARCHITECTURE.md` or Phase 1 migrations. Did not commit.
+
 ---
 
 ## Open decisions
 
 1. `ARCHITECTURE.md` section 14 still describes a three-day calendar. Confirm that day-to-day execution now follows the 12-phase roadmap.
 2. Confirm whether Phase 10 should use a separate Render worker service or the architecture’s co-located worker fallback.
-3. Phase 4 is Completed. Phase 5 still requires explicit assignment.
+3. Phase 5 is Completed. Phase 6 still requires explicit assignment.
 4. Initialise Git and create an initial commit. This remains outstanding; Phase 1 files were created after explicit assignment.
-5. Install Node.js LTS before Phase 8, Tesseract before Phase 5, and Docker before local Phase 10 image builds.
-6. Confirm Groq, Render, and Vercel credentials before Phases 5 and 10. Missing local credentials do not prove those accounts are absent.
-7. Phase 2 and Phase 3 pins were verified on Python 3.13.3. Later-phase packages still need the same compatibility check before they are pinned.
+5. Install Node.js LTS before Phase 8 and Docker before local Phase 10 image builds.
+6. Confirm Render and Vercel credentials before Phase 10. Missing local credentials do not prove those accounts are absent.
+7. Phase 2–5 pins, including `pymupdf==2.3`, `pypdfium2==5.16.1`, `pytesseract==0.3.13`, and `Pillow==13.0.0`, were verified on Python 3.13.3.

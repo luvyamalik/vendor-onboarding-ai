@@ -1,0 +1,26 @@
+{
+  "extraction_mode": "fixture",
+  "fixture_id": "gst_certificate_clear_v1",
+  "interpretation": {
+    "document_type": "gst_certificate",
+    "classification_confidence": 0.95,
+    "legal_name": {
+      "value": "Phase Five Testing Private Limited",
+      "confidence": 0.93,
+      "page_number": 1,
+      "evidence_snippet": "Phase Five Testing Private Limited"
+    },
+    "gstin": {
+      "value": "27AABCT1234C1ZW",
+      "confidence": 0.94,
+      "page_number": 1,
+      "evidence_snippet": "27AABCT1234C1ZW"
+    },
+    "pan": {
+      "value": "AABCT1234C",
+      "confidence": 0.9,
+      "page_number": 1,
+      "evidence_snippet": "AABCT1234C"
+    }
+  }
+}

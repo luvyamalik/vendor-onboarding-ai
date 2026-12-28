@@ -1,0 +1,20 @@
+{
+  "extraction_mode": "fixture",
+  "fixture_id": "incorporation_certificate_clear_v1",
+  "interpretation": {
+    "document_type": "incorporation_certificate",
+    "classification_confidence": 0.95,
+    "legal_name": {
+      "value": "Phase Five Testing Private Limited",
+      "confidence": 0.93,
+      "page_number": 1,
+      "evidence_snippet": "Phase Five Testing Private Limited"
+    },
+    "cin": {
+      "value": "U25190MH2018PTC654321",
+      "confidence": 0.94,
+      "page_number": 1,
+      "evidence_snippet": "U25190MH2018PTC654321"
+    }
+  }
+}

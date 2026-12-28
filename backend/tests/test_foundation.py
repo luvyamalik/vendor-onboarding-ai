@@ -45,14 +45,19 @@ class FoundationTests(unittest.TestCase):
         self.assertTrue(database_url, "DATABASE_URL must be set for the live health check")
         client = _client()
         response = client.get("/api/health")
-        self.assertEqual(response.status_code, 200)
         body = response.json()
-        self.assertEqual(body["status"], "ok")
         self.assertEqual(body["database"], "ok")
-        self.assertEqual(body["tesseract"], "not_checked")
+        self.assertIn(body["tesseract"], {"ok", "error"})
+        self.assertIn(body["tesseract_eng"], {"ok", "error"})
         self.assertIn(body["storage"], {"ok", "not_configured", "error"})
         if body["storage"] == "error":
             self.fail("storage ping failed")
+        if body["tesseract"] == "ok" and body["tesseract_eng"] == "ok" and body["storage"] != "error":
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(body["status"], "ok")
+        else:
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(body["status"], "error")
         self.assertNotIn("postgresql://", response.text)
         self.assertNotIn(database_url, response.text)
 
