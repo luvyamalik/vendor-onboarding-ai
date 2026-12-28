@@ -103,6 +103,22 @@ def duplicate_vendor_id(packet: ValidationPacket, result: DecisionResult) -> str
     return None
 
 
+def mark_already_approved(result: DecisionResult) -> DecisionResult:
+    checks = list(result.checks)
+    checks.append(
+        CheckResult(
+            check_code="VENDOR_ALREADY_APPROVED",
+            category="duplicate",
+            status="fail",
+            severity="reject",
+            message="This vendor is already approved. The existing approved record was not changed.",
+        )
+    )
+    decided = decide(checks)
+    decided.checks = checks
+    return decided
+
+
 def mark_duplicate_confirmed(result: DecisionResult, field_name: str, matched_value: str) -> DecisionResult:
     checks: list[CheckResult] = []
     replaced = False
@@ -200,40 +216,47 @@ def persist_validation(
                         DuplicateMatch("master", matched_vendor, None, field_name, matched_value)
                     )
                 else:
-                    try:
-                        cur.execute(
-                            """
-                            INSERT INTO vendor_master (
-                                vendor_id, legal_name, pan, gstin, cin, bank_account_number,
-                                ifsc, registered_address, source_submission_id, approved_by
+                    cur.execute(
+                        "SELECT vendor_id FROM vendor_master WHERE vendor_id = %s FOR UPDATE",
+                        (submission["vendor_id"],),
+                    )
+                    if cur.fetchone() is not None:
+                        result = mark_already_approved(result)
+                    else:
+                        try:
+                            cur.execute(
+                                """
+                                INSERT INTO vendor_master (
+                                    vendor_id, legal_name, pan, gstin, cin, bank_account_number,
+                                    ifsc, registered_address, source_submission_id, approved_by
+                                )
+                                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'engine')
+                                """,
+                                (
+                                    submission["vendor_id"],
+                                    values["legal_name"],
+                                    values["pan"],
+                                    values["gstin"],
+                                    values["cin"],
+                                    values["bank_account_number"],
+                                    values["ifsc"],
+                                    values["registered_address"],
+                                    submission["id"],
+                                ),
                             )
-                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'engine')
-                            """,
-                            (
-                                submission["vendor_id"],
-                                values["legal_name"],
-                                values["pan"],
-                                values["gstin"],
-                                values["cin"],
-                                values["bank_account_number"],
-                                values["ifsc"],
-                                values["registered_address"],
-                                submission["id"],
-                            ),
-                        )
-                    except UniqueViolation:
-                        conn.rollback()
-                        return persist_unique_conflict(
-                            submission_id,
-                            current_attempt,
-                            job_id=job_id,
-                            worker_id=worker_id,
-                        )
-                    except CheckViolation as exc:
-                        conn.rollback()
-                        raise PersistenceConstraintError(
-                            "Approved master insert failed a database format constraint."
-                        ) from exc
+                        except UniqueViolation:
+                            conn.rollback()
+                            return persist_unique_conflict(
+                                submission_id,
+                                current_attempt,
+                                job_id=job_id,
+                                worker_id=worker_id,
+                            )
+                        except CheckViolation as exc:
+                            conn.rollback()
+                            raise PersistenceConstraintError(
+                                "Approved master insert failed a database format constraint."
+                            ) from exc
             _insert_checks(cur, submission["id"], current_attempt, result.checks)
             if apply_decision:
                 _write_decision(
@@ -271,19 +294,35 @@ def persist_unique_conflict(
                 return result
             values = canonical_master_values(submission)
             conflict = existing_master_conflict(cur, submission["vendor_id"], values)
+            cur.execute(
+                "SELECT vendor_id FROM vendor_master WHERE vendor_id = %s",
+                (submission["vendor_id"],),
+            )
+            same_vendor_master = cur.fetchone() is not None
             confirmed = any(
                 check.check_code == "DUPLICATE_CONFIRMED" and check.status == "fail"
                 for check in result.checks
             )
-            if not confirmed:
-                field_name = conflict[1] if conflict else "pan"
-                matched_value = conflict[2] if conflict else values["pan"]
-                result = mark_duplicate_confirmed(result, field_name, matched_value)
-                if conflict:
+            matched_vendor = None
+            if conflict:
+                if not confirmed:
+                    result = mark_duplicate_confirmed(result, conflict[1], conflict[2])
                     packet.master_matches.append(
                         DuplicateMatch("master", conflict[0], None, conflict[1], conflict[2])
                     )
-            matched_vendor = (conflict[0] if conflict else None) or duplicate_vendor_id(packet, result)
+                matched_vendor = conflict[0]
+            elif same_vendor_master:
+                result = mark_already_approved(result)
+            elif not confirmed:
+                result = mark_already_approved(result)
+                result.explanation = (
+                    "Rejected because the approved vendor record could not be written and no other-vendor duplicate was found."
+                )
+                result.vendor_message = (
+                    "Onboarding cannot continue on this packet because the approved vendor record could not be written."
+                )
+            else:
+                matched_vendor = duplicate_vendor_id(packet, result)
             _insert_checks(cur, submission["id"], attempt, result.checks)
             _write_decision(cur, submission, attempt, result, "rejected", matched_vendor)
         conn.commit()

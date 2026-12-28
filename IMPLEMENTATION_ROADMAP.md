@@ -580,6 +580,32 @@ Build the React vendor experience for login, submit, upload progress, status, co
 
 Phase 8 is done when the vendor loop works in the browser against the local backend and verification results are recorded.
 
+### Completion record — 2026-12-29
+
+Evidence: `phases/Phase_08_Vendor_Portal/ACCEPTANCE_REPORT.md`.
+
+**Passed and evidenced**
+
+- Vendor login, protected routes, live submit, status polling, and decision display.
+- Real per-file upload progress and the 5 MB limit.
+- Pending correction fields and resubmit from `pending`.
+- Allowlisted worker processing of the designated Phase 8 jobs.
+- Masking and vendor authorization checks.
+- No placeholder status values.
+
+**Failed**
+
+- None of the executed mandatory loop checks failed.
+
+**Closure — 2026-12-29**
+
+- Vendor document reads now return safe extraction status and masked extracted fields.
+- Owning-vendor current and detail reads return `form_prefill`. History stays masked.
+- Approved vendors cannot submit or resubmit.
+- Isolated failed-upload retry created a new submission version against real storage.
+
+Phase 8 is Completed. Phase 9 has not been started.
+
 ### Conditions before starting Phase 9
 
 - Phase 8 Completed.

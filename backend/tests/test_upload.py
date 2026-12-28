@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 from PIL import Image
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -192,6 +193,13 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(docs["incorporation_certificate"]["detected_signature"], "png")
         self.assertNotIn("storage_path", current.text)
         self.assertNotIn("123456789012", current.text)
+        self.assertNotIn("raw_text", current.text)
+        self.assertNotIn("groq_response", current.text)
+        self.assertNotIn("evidence_snippet", current.text)
+        for item in current.json()["documents"]:
+            self.assertEqual(item["extraction_status"], "unavailable")
+            self.assertEqual(item["extracted_fields"], [])
+            self.assertIsNone(item["detected_doc_type"])
 
     def test_document_metadata_is_persisted(self) -> None:
         token = self._login(self.vendor_b_email)
@@ -386,6 +394,69 @@ class UploadTests(unittest.TestCase):
         )
         self.assertEqual(conflict.status_code, 409)
 
+    def test_failed_upload_retry_creates_new_version_without_duplicate_jobs(self) -> None:
+        token = self._login(self.vendor_b_email)
+        self.storage.fail_on_path_contains = "gst_certificate"
+        failed = self._submit(token)
+        self.assertEqual(failed.status_code, 500, failed.text)
+        self.assertEqual(failed.json()["error"]["code"], "UPLOAD_INCOMPLETE")
+        current = self.client.get(
+            "/api/vendor/submissions/current",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(current.json()["status"], "upload_failed")
+        failed_id = current.json()["id"]
+        failed_version = current.json()["version"]
+        self.storage.fail_on_path_contains = None
+        retry = self.client.post(
+            f"/api/vendor/submissions/{failed_id}/resubmit",
+            headers={"Authorization": f"Bearer {token}", "Idempotency-Key": str(uuid.uuid4())},
+            data=FORM,
+            files=_files(),
+        )
+        self.assertEqual(retry.status_code, 202, retry.text)
+        self.assertEqual(retry.json()["version"], failed_version + 1)
+        latest = self.client.get(
+            "/api/vendor/submissions/current",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(latest.json()["status"], "queued")
+        self.assertEqual(len(latest.json()["documents"]), 4)
+        with get_connection() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(
+                    "SELECT status, version FROM submissions WHERE id = %s",
+                    (failed_id,),
+                )
+                failed_row = cur.fetchone()
+                cur.execute(
+                    "SELECT COUNT(*) AS n FROM documents WHERE submission_id = %s",
+                    (failed_id,),
+                )
+                failed_docs = cur.fetchone()["n"]
+                cur.execute(
+                    "SELECT COUNT(*) AS n FROM processing_jobs WHERE submission_id = %s",
+                    (failed_id,),
+                )
+                failed_jobs = cur.fetchone()["n"]
+                cur.execute(
+                    "SELECT COUNT(*) AS n FROM documents WHERE submission_id = %s",
+                    (latest.json()["id"],),
+                )
+                retry_docs = cur.fetchone()["n"]
+                cur.execute(
+                    "SELECT COUNT(*) AS n FROM processing_jobs WHERE submission_id = %s",
+                    (latest.json()["id"],),
+                )
+                retry_jobs = cur.fetchone()["n"]
+        self.assertEqual(failed_row["status"], "upload_failed")
+        self.assertEqual(failed_docs, 0)
+        self.assertEqual(failed_jobs, 0)
+        self.assertEqual(retry_docs, 4)
+        self.assertEqual(retry_jobs, 1)
+        stored = [key for key in self.storage.objects if key.startswith(f"{self.vendor_b_id}/{latest.json()['id']}/")]
+        self.assertEqual(len(stored), 4)
+
     def test_storage_failure_marks_upload_failed_and_cleans_prefix(self) -> None:
         token = self._login(self.vendor_b_email)
         created = self._submit(token)
@@ -419,6 +490,204 @@ class UploadTests(unittest.TestCase):
         )
         self.assertEqual(latest.json()["status"], "upload_failed")
         self.assertEqual(latest.json()["documents"], [])
+
+    def test_vendor_extraction_read_masks_fields_and_hides_internal_payloads(self) -> None:
+        token = self._login(self.vendor_a_email)
+        created = self._submit(token)
+        self.assertEqual(created.status_code, 202, created.text)
+        current = self.client.get(
+            "/api/vendor/submissions/current",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(current.status_code, 200, current.text)
+        pan_doc = next(item for item in current.json()["documents"] if item["doc_type"] == "pan_card")
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO extraction_runs (
+                        submission_id, document_id, attempt, extraction_method, text_char_count,
+                        pages_processed, detected_doc_type, overall_confidence, raw_text,
+                        groq_response, status
+                    )
+                    VALUES (%s, %s, 1, 'native_pdf', 40, 1, 'pan_card', 0.91, %s, %s, 'success')
+                    RETURNING id
+                    """,
+                    (
+                        current.json()["id"],
+                        pan_doc["id"],
+                        "RAW TEXT SHOULD NOT LEAK AABCT1234C",
+                        Jsonb({"prompt": "secret"}),
+                    ),
+                )
+                run_id = cur.fetchone()[0]
+                cur.execute(
+                    """
+                    INSERT INTO extraction_fields (
+                        extraction_run_id, field_name, raw_value, normalized_value,
+                        evidence_snippet, ocr_supported, format_valid, combined_confidence, source
+                    )
+                    VALUES
+                        (%s, 'legal_name', %s, %s, 'snippet legal', true, true, 0.93, 'native_text'),
+                        (%s, 'pan', %s, %s, 'snippet pan', true, true, 0.95, 'native_text')
+                    """,
+                    (
+                        run_id,
+                        FORM["legal_name"],
+                        FORM["legal_name"],
+                        run_id,
+                        FORM["pan"],
+                        FORM["pan"],
+                    ),
+                )
+            conn.commit()
+        detail = self.client.get(
+            f"/api/vendor/submissions/{current.json()['id']}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertNotIn("raw_text", detail.text)
+        self.assertNotIn("groq_response", detail.text)
+        self.assertNotIn("evidence_snippet", detail.text)
+        self.assertNotIn("RAW TEXT SHOULD NOT LEAK", detail.text)
+        pan_result = next(item for item in detail.json()["documents"] if item["doc_type"] == "pan_card")
+        self.assertEqual(pan_result["extraction_status"], "success")
+        self.assertEqual(pan_result["detected_doc_type"], "pan_card")
+        self.assertEqual(pan_result["extraction_method"], "native_pdf")
+        self.assertEqual(pan_result["overall_confidence"], 0.91)
+        fields = {item["field_name"]: item for item in pan_result["extracted_fields"]}
+        self.assertEqual(fields["legal_name"]["value"], FORM["legal_name"])
+        self.assertEqual(fields["pan"]["value"], "AABC*****C")
+        self.assertNotEqual(fields["pan"]["value"], FORM["pan"])
+        self.assertEqual(fields["pan"]["confidence"], 0.95)
+        self.assertTrue(fields["pan"]["format_valid"])
+        self.assertEqual(detail.json()["submitted_pan"], "AABC*****C")
+        gst_result = next(item for item in detail.json()["documents"] if item["doc_type"] == "gst_certificate")
+        self.assertEqual(gst_result["extraction_status"], "unavailable")
+
+        other = self._login(self.vendor_b_email)
+        stolen = self.client.get(
+            f"/api/vendor/submissions/{current.json()['id']}",
+            headers={"Authorization": f"Bearer {other}"},
+        )
+        self.assertEqual(stolen.status_code, 403)
+
+    def test_owner_prefill_is_omitted_from_history_and_keeps_account_masked(self) -> None:
+        token = self._login(self.vendor_a_email)
+        created = self._submit(token)
+        self.assertEqual(created.status_code, 202, created.text)
+        current = self.client.get(
+            "/api/vendor/submissions/current",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(current.status_code, 200, current.text)
+        prefill = current.json()["form_prefill"]
+        self.assertEqual(prefill["legal_name"], FORM["legal_name"])
+        self.assertEqual(prefill["pan"], FORM["pan"])
+        self.assertEqual(prefill["gstin"], FORM["gstin"])
+        self.assertEqual(prefill["cin"], FORM["cin"])
+        self.assertEqual(prefill["registered_address"], FORM["registered_address"])
+        self.assertEqual(prefill["contact_name"], FORM["contact_name"])
+        self.assertEqual(prefill["email"], FORM["email"])
+        self.assertEqual(prefill["phone"], FORM["phone"])
+        self.assertEqual(prefill["account_holder_name"], FORM["account_holder_name"])
+        self.assertEqual(prefill["ifsc"], FORM["ifsc"])
+        self.assertEqual(prefill["account_number"], "")
+        self.assertNotEqual(current.json()["submitted_account_number"], FORM["account_number"])
+        self.assertNotIn(FORM["account_number"], current.text)
+
+        detail = self.client.get(
+            f"/api/vendor/submissions/{current.json()['id']}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(detail.json()["form_prefill"]["pan"], FORM["pan"])
+        self.assertEqual(detail.json()["form_prefill"]["account_number"], "")
+
+        history = self.client.get(
+            "/api/vendor/submissions",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(history.status_code, 200, history.text)
+        self.assertNotIn("form_prefill", history.text)
+        self.assertNotIn("form_payload", history.text)
+        self.assertNotIn(FORM["pan"], history.text)
+        self.assertNotIn(FORM["account_number"], history.text)
+        self.assertEqual(history.json()["items"][0]["submitted_pan"], current.json()["submitted_pan"])
+        self.assertEqual(
+            history.json()["items"][0]["submitted_account_number"],
+            current.json()["submitted_account_number"],
+        )
+
+        other = self._login(self.vendor_b_email)
+        stolen = self.client.get(
+            f"/api/vendor/submissions/{current.json()['id']}",
+            headers={"Authorization": f"Bearer {other}"},
+        )
+        self.assertEqual(stolen.status_code, 403)
+        self.assertNotIn("form_prefill", stolen.text)
+
+    def test_approved_vendor_cannot_submit_or_resubmit(self) -> None:
+        token = self._login(self.vendor_a_email)
+        created = self._submit(token)
+        self.assertEqual(created.status_code, 202, created.text)
+        current = self.client.get(
+            "/api/vendor/submissions/current",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        seed = uuid.uuid4()
+        pan = f"AABCU{seed.int % 10000:04d}C"
+        gstin = f"27{pan}1Z5"
+        cin = f"U25190MH2018PTC{seed.int % 1000000:06d}"
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE submissions SET status = 'approved', decision = 'approved' WHERE id = %s",
+                    (current.json()["id"],),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO vendor_master (
+                        vendor_id, legal_name, pan, gstin, cin, bank_account_number,
+                        ifsc, registered_address, source_submission_id, approved_by
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'engine')
+                    """,
+                    (
+                        self.vendor_a_id,
+                        FORM["legal_name"],
+                        pan,
+                        gstin,
+                        cin,
+                        FORM["account_number"],
+                        FORM["ifsc"],
+                        FORM["registered_address"],
+                        current.json()["id"],
+                    ),
+                )
+            conn.commit()
+        blocked = self._submit(token)
+        self.assertEqual(blocked.status_code, 409, blocked.text)
+        self.assertEqual(blocked.json()["error"]["code"], "VENDOR_ALREADY_APPROVED")
+        self.assertIn("already approved", blocked.json()["error"]["message"].lower())
+        resubmit = self.client.post(
+            f"/api/vendor/submissions/{current.json()['id']}/resubmit",
+            headers={"Authorization": f"Bearer {token}", "Idempotency-Key": str(uuid.uuid4())},
+            data=FORM,
+            files=_files(),
+        )
+        self.assertEqual(resubmit.status_code, 409, resubmit.text)
+        self.assertEqual(resubmit.json()["error"]["code"], "VENDOR_ALREADY_APPROVED")
+        with get_connection() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute("SELECT COUNT(*) AS n FROM submissions WHERE vendor_id = %s", (self.vendor_a_id,))
+                self.assertEqual(cur.fetchone()["n"], 1)
+                cur.execute(
+                    "SELECT pan, source_submission_id FROM vendor_master WHERE vendor_id = %s",
+                    (self.vendor_a_id,),
+                )
+                master = cur.fetchone()
+        self.assertEqual(master["pan"], pan)
+        self.assertEqual(str(master["source_submission_id"]), current.json()["id"])
 
     def test_private_storage_signed_url_is_not_a_public_bucket_url(self) -> None:
         token = self._login(self.vendor_a_email)

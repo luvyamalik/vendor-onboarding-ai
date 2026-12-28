@@ -33,11 +33,11 @@ Do not copy or split the backend or frontend into phase folders. When a phase ch
 | `Phase_05_OCR_and_Document_Extraction` | Completed |
 | `Phase_06_Validation_and_Decision_Engine` | Completed |
 | `Phase_07_Background_Processing_and_Reliability` | Completed |
-| `Phase_08_Vendor_Portal` | Not Started |
+| `Phase_08_Vendor_Portal` | Completed |
 | `Phase_09_Admin_Portal_and_Review_Operations` | Not Started |
 | `Phase_10_Security_Monitoring_and_Production_Deployment` | Not Started |
 | `Phase_11_End_to_End_Testing_and_Production_Release` | Not Started |
 
 Phase documentation, deliverable records, and phase tests belong in the matching folder. Application code stays in `backend/` and `frontend/`. Do not start a later phase until it is explicitly assigned.
 
-Phase 6 remains Completed. Phase 7 is Completed: the Postgres worker claims queued jobs, fences stale-worker writes, runs extraction and validation, recovers stale locks, and the Phase 2–7 suite passed. Phase 8 has not been started.
+Phase 7 remains Completed. Phase 8 is Completed: the vendor loop was verified in the browser against the real API and an allowlisted worker. Closure work added extraction-result reads, owner-only resubmit prefill, approved-vendor submission blocking, and isolated failed-upload retry verification. Phase 9 has not been started.

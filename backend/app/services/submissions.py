@@ -36,6 +36,18 @@ ACTIVE_STATUSES = {"uploading", "queued", "processing"}
 RESUBMIT_STATUSES = {"pending", "upload_failed"}
 SUBMIT_ROUTE = "POST /api/vendor/submissions"
 RESUBMIT_ROUTE = "POST /api/vendor/submissions/{id}/resubmit"
+PREFILL_FIELDS = (
+    "legal_name",
+    "cin",
+    "pan",
+    "gstin",
+    "registered_address",
+    "contact_name",
+    "email",
+    "phone",
+    "account_holder_name",
+    "ifsc",
+)
 
 
 class IntakeError(Exception):
@@ -76,8 +88,55 @@ def _normalize_form(form: dict[str, str]) -> dict[str, str]:
     return cleaned
 
 
-def _mask_submission(row: dict[str, Any], documents: list[dict[str, Any]]) -> dict[str, Any]:
+def _as_float(value: Any) -> float | None:
+    if value is None:
+        return None
+    return float(value)
+
+
+def _mask_extracted_value(field_name: str, value: str | None) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    if field_name == "pan":
+        return mask_identifier(text)
+    if field_name == "gstin":
+        return mask_identifier(text, keep_start=2, keep_end=3)
+    if field_name == "cin":
+        return mask_identifier(text, keep_start=4, keep_end=3)
+    if field_name == "account_number":
+        return mask_account(text)
+    return text
+
+
+def _unavailable_extraction() -> dict[str, Any]:
     return {
+        "extraction_status": "unavailable",
+        "detected_doc_type": None,
+        "extraction_method": None,
+        "overall_confidence": None,
+        "extracted_fields": [],
+    }
+
+
+def _form_prefill(row: dict[str, Any]) -> dict[str, str]:
+    payload = row.get("form_payload") or {}
+    prefill = {field: str(payload.get(field) or "").strip() for field in PREFILL_FIELDS}
+    prefill["account_number"] = ""
+    return prefill
+
+
+def _mask_submission(
+    row: dict[str, Any],
+    documents: list[dict[str, Any]],
+    extractions: dict[str, dict[str, Any]] | None = None,
+    *,
+    include_prefill: bool = False,
+) -> dict[str, Any]:
+    extraction_by_document = extractions or {}
+    payload = {
         "id": str(row["id"]),
         "vendor_id": str(row["vendor_id"]),
         "version": row["version"],
@@ -100,10 +159,14 @@ def _mask_submission(row: dict[str, Any], documents: list[dict[str, Any]]) -> di
                 "file_size_bytes": item["file_size_bytes"],
                 "page_count": item["page_count"],
                 "uploaded_at": item["uploaded_at"].isoformat(),
+                **extraction_by_document.get(str(item["id"]), _unavailable_extraction()),
             }
             for item in documents
         ],
     }
+    if include_prefill:
+        payload["form_prefill"] = _form_prefill(row)
+    return payload
 
 
 def _load_documents(cur: Any, submission_id: UUID) -> list[dict[str, Any]]:
@@ -118,6 +181,65 @@ def _load_documents(cur: Any, submission_id: UUID) -> list[dict[str, Any]]:
         (submission_id,),
     )
     return list(cur.fetchall())
+
+
+def _load_extractions(cur: Any, submission_id: UUID, attempt: int) -> dict[str, dict[str, Any]]:
+    cur.execute(
+        """
+        SELECT id, document_id, status, detected_doc_type, extraction_method, overall_confidence
+        FROM extraction_runs
+        WHERE submission_id = %s AND attempt = %s
+        """,
+        (submission_id, attempt),
+    )
+    runs = list(cur.fetchall())
+    if not runs:
+        return {}
+    cur.execute(
+        """
+        SELECT extraction_run_id, field_name, raw_value, normalized_value,
+               combined_confidence, format_valid
+        FROM extraction_fields
+        WHERE extraction_run_id = ANY(%s)
+        ORDER BY field_name
+        """,
+        ([row["id"] for row in runs],),
+    )
+    fields_by_run: dict[Any, list[dict[str, Any]]] = {}
+    for field in cur.fetchall():
+        fields_by_run.setdefault(field["extraction_run_id"], []).append(field)
+    extractions: dict[str, dict[str, Any]] = {}
+    for run in runs:
+        extracted_fields = []
+        for field in fields_by_run.get(run["id"], []):
+            value = field["normalized_value"] if field["normalized_value"] else field["raw_value"]
+            extracted_fields.append(
+                {
+                    "field_name": field["field_name"],
+                    "value": _mask_extracted_value(field["field_name"], value),
+                    "confidence": _as_float(field["combined_confidence"]),
+                    "format_valid": field["format_valid"],
+                }
+            )
+        extractions[str(run["document_id"])] = {
+            "extraction_status": run["status"],
+            "detected_doc_type": run["detected_doc_type"],
+            "extraction_method": run["extraction_method"],
+            "overall_confidence": _as_float(run["overall_confidence"]),
+            "extracted_fields": extracted_fields,
+        }
+    return extractions
+
+
+def _serialize_submission(
+    cur: Any,
+    row: dict[str, Any],
+    *,
+    include_prefill: bool = False,
+) -> dict[str, Any]:
+    documents = _load_documents(cur, row["id"])
+    extractions = _load_extractions(cur, row["id"], int(row["current_attempt"]))
+    return _mask_submission(row, documents, extractions, include_prefill=include_prefill)
 
 
 def _accepted_payload(submission_id: UUID, status: str, version: int, stage: str) -> dict[str, Any]:
@@ -289,6 +411,13 @@ def _create_uploading_submission(
             vendor = cur.fetchone()
             if vendor is None:
                 raise IntakeError(404, "NOT_FOUND", "Vendor record was not found.")
+            cur.execute("SELECT vendor_id FROM vendor_master WHERE vendor_id = %s", (vendor_id,))
+            if cur.fetchone() is not None:
+                raise IntakeError(
+                    409,
+                    "VENDOR_ALREADY_APPROVED",
+                    "This vendor is already approved. New submissions are not accepted.",
+                )
             cur.execute(
                 """
                 SELECT id, version, status
@@ -461,8 +590,7 @@ def get_owned_submission(user: AuthUser, submission_id: UUID) -> dict[str, Any]:
             if row is None:
                 raise IntakeError(404, "NOT_FOUND", "Submission was not found.")
             assert_vendor_owns(user, row["vendor_id"])
-            documents = _load_documents(cur, submission_id)
-    return _mask_submission(row, documents)
+            return _serialize_submission(cur, row, include_prefill=True)
 
 
 def get_current_submission(user: AuthUser) -> dict[str, Any]:
@@ -483,8 +611,7 @@ def get_current_submission(user: AuthUser) -> dict[str, Any]:
             row = cur.fetchone()
             if row is None:
                 raise IntakeError(404, "NOT_FOUND", "No submission exists yet.")
-            documents = _load_documents(cur, row["id"])
-    return _mask_submission(row, documents)
+            return _serialize_submission(cur, row, include_prefill=True)
 
 
 def list_submissions(user: AuthUser, page: int, page_size: int) -> dict[str, Any]:
@@ -513,7 +640,7 @@ def list_submissions(user: AuthUser, page: int, page_size: int) -> dict[str, Any
             rows = list(cur.fetchall())
             items = []
             for row in rows:
-                items.append(_mask_submission(row, _load_documents(cur, row["id"])))
+                items.append(_serialize_submission(cur, row, include_prefill=False))
     return {"page": page, "page_size": page_size, "total": total, "items": items}
 
 

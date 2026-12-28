@@ -15,6 +15,13 @@ class SubmissionAccepted(BaseModel):
     processing_stage: str
 
 
+class ExtractedFieldSummary(BaseModel):
+    field_name: str
+    value: str | None = None
+    confidence: float | None = None
+    format_valid: bool | None = None
+
+
 class DocumentMeta(BaseModel):
     id: UUID
     doc_type: str
@@ -24,6 +31,25 @@ class DocumentMeta(BaseModel):
     file_size_bytes: int
     page_count: int
     uploaded_at: str
+    extraction_status: str = "unavailable"
+    detected_doc_type: str | None = None
+    extraction_method: str | None = None
+    overall_confidence: float | None = None
+    extracted_fields: list[ExtractedFieldSummary] = Field(default_factory=list)
+
+
+class FormPrefill(BaseModel):
+    legal_name: str = ""
+    cin: str = ""
+    pan: str = ""
+    gstin: str = ""
+    registered_address: str = ""
+    contact_name: str = ""
+    email: str = ""
+    phone: str = ""
+    account_holder_name: str = ""
+    account_number: str = ""
+    ifsc: str = ""
 
 
 class SubmissionDetail(BaseModel):
@@ -40,6 +66,7 @@ class SubmissionDetail(BaseModel):
     correction_fields: list[Any] = Field(default_factory=list)
     vendor_message: str | None = None
     documents: list[DocumentMeta] = Field(default_factory=list)
+    form_prefill: FormPrefill | None = None
 
 
 class SignedUrlResponse(BaseModel):

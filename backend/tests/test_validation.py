@@ -33,7 +33,11 @@ from app.validation.models import (  # noqa: E402
     ValidationPacket,
 )
 from app.validation.names import compare_names  # noqa: E402
-from app.validation.persistence import PersistenceConstraintError, persist_validation  # noqa: E402
+from app.validation.persistence import (  # noqa: E402
+    PersistenceConstraintError,
+    persist_unique_conflict,
+    persist_validation,
+)
 
 NAME = "Northstar Components Private Limited"
 PAN = "AABCT1234C"
@@ -1091,6 +1095,101 @@ class ValidationPersistenceRemediationTests(unittest.TestCase):
         self.assertIsNone(row["decision"])
         self.assertEqual(row["submitted_pan"], pan)
         self.assertEqual(created, 0)
+
+    def test_same_vendor_unique_conflict_is_not_recorded_as_pan_duplicate(self) -> None:
+        vendor_id, first_id, pan, gstin, cin = self._approve_ready()
+        first = persist_validation(first_id)
+        self.assertEqual(first.decision, "approved")
+        with get_connection() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(
+                    "SELECT pan, gstin, cin, source_submission_id FROM vendor_master WHERE vendor_id = %s",
+                    (vendor_id,),
+                )
+                master_before = cur.fetchone()
+                cur.execute("SELECT submitted_by FROM submissions WHERE id = %s", (first_id,))
+                user_id = cur.fetchone()["submitted_by"]
+        second_id = uuid.uuid4()
+        legal_name = f"Same Vendor {uuid.uuid4().hex[:8].upper()} Private Limited"
+        form = _form(pan=pan, gstin=gstin, cin=cin, legal_name=legal_name, account_holder_name=legal_name)
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO submissions (
+                        id, vendor_id, version, previous_submission_id, status, processing_stage, form_payload,
+                        submitted_legal_name, submitted_pan, submitted_gstin, submitted_cin,
+                        submitted_account_number, submitted_by
+                    )
+                    VALUES (%s, %s, 2, %s, 'processing', 'validating', %s::jsonb, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        second_id,
+                        vendor_id,
+                        first_id,
+                        json.dumps(form),
+                        legal_name,
+                        pan,
+                        gstin,
+                        cin,
+                        ACCOUNT,
+                        user_id,
+                    ),
+                )
+            conn.commit()
+        self._insert_docs_and_extraction(second_id, pan, gstin, cin, legal_name=legal_name, account=ACCOUNT)
+        result = persist_unique_conflict(second_id, 1)
+        self.assertEqual(result.decision, "rejected")
+        self.assertTrue(any(check.check_code == "VENDOR_ALREADY_APPROVED" and check.status == "fail" for check in result.checks))
+        self.assertFalse(any(check.check_code == "DUPLICATE_CONFIRMED" and check.status == "fail" for check in result.checks))
+        with get_connection() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute("SELECT decision, vendor_message FROM submissions WHERE id = %s", (second_id,))
+                row = cur.fetchone()
+                cur.execute(
+                    "SELECT pan, gstin, cin, source_submission_id FROM vendor_master WHERE vendor_id = %s",
+                    (vendor_id,),
+                )
+                master_after = cur.fetchone()
+                cur.execute(
+                    """
+                    SELECT status FROM validation_checks
+                    WHERE submission_id = %s AND check_code = 'DUPLICATE_CONFIRMED'
+                    """,
+                    (second_id,),
+                )
+                duplicate = cur.fetchone()
+                cur.execute("SELECT status FROM submissions WHERE id = %s", (first_id,))
+                first_status = cur.fetchone()["status"]
+        self.assertEqual(row["decision"], "rejected")
+        self.assertIn("already approved", row["vendor_message"].lower())
+        self.assertEqual(master_after, master_before)
+        self.assertEqual(str(master_after["source_submission_id"]), str(first_id))
+        self.assertNotEqual(duplicate["status"], "fail")
+        self.assertEqual(first_status, "approved")
+
+    def test_other_vendor_unique_conflict_still_records_duplicate(self) -> None:
+        first_vendor, first_id, pan, gstin, cin = self._approve_ready()
+        self.assertEqual(persist_validation(first_id).decision, "approved")
+        second_vendor, _user_id, second_id = self._ids(
+            pan=pan,
+            gstin=gstin,
+            cin=cin,
+            legal_name=f"{NAME} Other",
+            account="123456789099",
+        )
+        self._insert_docs_and_extraction(
+            second_id, pan, gstin, cin, legal_name=f"{NAME} Other", account="123456789099"
+        )
+        result = persist_unique_conflict(second_id, 1)
+        self.assertEqual(result.decision, "rejected")
+        self._assert_conflict_outcome(second_id, second_vendor, "pan")
+        with get_connection() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute("SELECT COUNT(*) AS n FROM vendor_master WHERE vendor_id = %s", (first_vendor,))
+                self.assertEqual(cur.fetchone()["n"], 1)
+                cur.execute("SELECT COUNT(*) AS n FROM vendor_master WHERE vendor_id = %s", (second_vendor,))
+                self.assertEqual(cur.fetchone()["n"], 0)
 
     def test_apex_duplicate_audit_includes_matched_vendor(self) -> None:
         seed = uuid.uuid4()
