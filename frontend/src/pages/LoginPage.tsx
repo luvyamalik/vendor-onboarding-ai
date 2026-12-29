@@ -18,6 +18,9 @@ export function LoginPage() {
   if (user?.role === 'vendor') {
     return <Navigate to="/vendor/status" replace />
   }
+  if (user?.role === 'admin') {
+    return <Navigate to="/admin/dashboard" replace />
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -25,11 +28,7 @@ export function LoginPage() {
     setError(null)
     try {
       const current = await login(email, password)
-      if (current.role !== 'vendor') {
-        setError('Vendor access is required.')
-        return
-      }
-      navigate('/vendor/status', { replace: true })
+      navigate(current.role === 'admin' ? '/admin/dashboard' : '/vendor/status', { replace: true })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Login failed.')
     } finally {
@@ -42,14 +41,14 @@ export function LoginPage() {
       <header className="flex h-16 items-center justify-center gap-2">
         <LogoMark />
         <span className="font-heading text-[16px]">VeriCorp</span>
-        <span className="text-[13px] text-secondary">Vendor portal</span>
+        <span className="text-[13px] text-secondary">Vendor and admin portal</span>
       </header>
 
       <main className="flex flex-1 items-center justify-center px-4 py-10">
         <section className="w-full max-w-[420px] rounded-[10px] border border-outline-variant bg-surface-lowest p-8 shadow-sm">
-          <h1 className="text-[24px] leading-8 tracking-[-0.25px]">Sign in to your vendor account</h1>
+          <h1 className="text-[24px] leading-8 tracking-[-0.25px]">Sign in to VeriCorp</h1>
           <p className="mt-2 text-[14px] text-on-surface-variant">
-            Access company document submission, verification status, and compliance records.
+            Vendors submit documents and track verification. Compliance officers review evidence and issue decisions.
           </p>
 
           <form className="mt-6 space-y-4" onSubmit={onSubmit}>
@@ -100,7 +99,7 @@ export function LoginPage() {
           </form>
 
           <p className="mt-6 border-t border-outline-variant pt-4 text-[13px] text-on-surface-variant">
-            Invited vendor? Use the credentials issued for your vendor account.
+            Use the credentials issued for your vendor or compliance account.
           </p>
         </section>
       </main>

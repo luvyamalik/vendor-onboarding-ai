@@ -1,14 +1,26 @@
-# Vendor portal frontend
+# VeriCorp frontend
 
-Phase 8 vendor portal implemented with Vite, React, TypeScript, React Router, and Tailwind CSS.
+Vendor and admin portals implemented with Vite, React, TypeScript, React Router, and Tailwind CSS.
 
-Routes:
+## Vendor routes
 
 - `/login`
 - `/vendor/submit`
 - `/vendor/status`
 - `/vendor/resubmit`
 - `/vendor/history`
+
+## Admin routes
+
+- `/admin/dashboard`
+- `/admin/queue`
+- `/admin/submissions/:id`
+- `/admin/submissions/:id/reveal`
+- `/admin/audit`
+- `/admin/vendors`
+- `/admin/profile`
+
+Admin login uses the same `/login` page. Admin accounts are routed to `/admin/dashboard`. Vendor accounts cannot open admin pages.
 
 ## Setup
 

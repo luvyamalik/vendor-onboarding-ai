@@ -604,7 +604,7 @@ Evidence: `phases/Phase_08_Vendor_Portal/ACCEPTANCE_REPORT.md`.
 - Approved vendors cannot submit or resubmit.
 - Isolated failed-upload retry created a new submission version against real storage.
 
-Phase 8 is Completed. Phase 9 has not been started.
+Phase 8 is Completed. Phase 9 is Completed.
 
 ### Conditions before starting Phase 9
 
@@ -659,6 +659,29 @@ Build the admin queue, evidence review, overrides, reprocess, vendor master visi
 ### Definition of Done
 
 Phase 9 is done when admin review operations work against real cases and tests/verification results are recorded.
+
+### Completion record — 2026-12-29
+
+Evidence: `phases/Phase_09_Admin_Portal_and_Review_Operations/ACCEPTANCE_REPORT.md`.
+
+**Passed and evidenced**
+
+- Admin login, role-based routing, live dashboard KPIs, queue search/filter/pagination, and processed-case evidence.
+- Admin review of the happy path and the four architecture edge cases, including original versus normalized values.
+- Masked identifiers by default, required reviewer notes, and architecture section 8.11 approve blockers.
+- Near-match approval, confirmed-duplicate block, unreadable-document block, keep-pending, and reject in isolated tests.
+- Vendor token cannot access admin APIs or pages.
+- Audit timeline and audit history show masked identifiers only.
+
+**Failed**
+
+- None of the executed Phase 9 acceptance checks failed.
+
+**Residual**
+
+- The live browser reveal of full account number and PAN was not clicked. The masked reveal page and backend reveal tests were verified.
+
+Phase 9 is Completed. Phase 10 has not been started.
 
 ### Conditions before starting Phase 10
 

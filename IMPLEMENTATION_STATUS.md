@@ -3,8 +3,8 @@
 Live progress tracker. Update this file after every phase or implementation session.
 
 **Last updated:** 2026-12-29
-**Current assigned phase:** Phase 8 — Vendor Portal.
-**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. Phase 4 upload APIs and live private Supabase Storage are verified. Phase 5 hybrid extraction, live Tesseract OCR, and live Groq extraction are verified. Phase 6 deterministic validation and decision logic is implemented. Phase 7 Postgres worker, retries, recovery, stale-worker fencing, and worker health are implemented. Phase 8 vendor portal is implemented and the submit → decision → pending correction → resubmit loop was verified against the real API and an allowlisted worker. Closure work added extraction-result reads, owner-only prefill, approved-vendor blocking, and isolated failed-upload retry verification.
+**Current assigned phase:** Phase 9 — Admin Portal and Review Operations.
+**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. Phase 4 upload APIs and live private Supabase Storage are verified. Phase 5 hybrid extraction, live Tesseract OCR, and live Groq extraction are verified. Phase 6 deterministic validation and decision logic is implemented. Phase 7 Postgres worker, retries, recovery, stale-worker fencing, and worker health are implemented. Phase 8 vendor portal is implemented and the submit → decision → pending correction → resubmit loop was verified against the real API and an allowlisted worker. Phase 9 admin portal, review APIs, masking, reveal audit, and override rules are implemented and verified against live API data.
 
 Status values: `Not Started` / `In Progress` / `Blocked` / `Completed`
 
@@ -25,11 +25,11 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 6 | Validation and Decision Engine | Completed |
 | 7 | Background Processing and Reliability | Completed |
 | 8 | Vendor Portal | Completed |
-| 9 | Admin Portal and Review Operations | Not Started |
+| 9 | Admin Portal and Review Operations | Completed |
 | 10 | Security, Monitoring and Production Deployment | Not Started |
 | 11 | End-to-End Testing and Production Release | Not Started |
 
-Phase 7 is Completed. The Postgres worker claims queued jobs, fences stale-worker writes, runs Phase 5 extraction and Phase 6 validation, persists the decision, recovers stale locks, and reports heartbeat health. Phase 8 is Completed. The vendor portal completed submit → status → pending correction → resubmit against the real API and an allowlisted worker. Closure work added extraction-result reads, owner-only resubmit prefill, approved-vendor submission blocking, and isolated failed-upload retry verification.
+Phase 7 is Completed. The Postgres worker claims queued jobs, fences stale-worker writes, runs Phase 5 extraction and Phase 6 validation, persists the decision, recovers stale locks, and reports heartbeat health. Phase 8 is Completed. The vendor portal completed submit → status → pending correction → resubmit against the real API and an allowlisted worker. Phase 9 is Completed. The admin portal reviews live cases, masks sensitive fields by default, records reviewer notes, and enforces architecture section 8.11 override rules.
 
 ---
 
@@ -280,11 +280,11 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 |---|---|
 | Status | Completed |
 | Tasks completed | Vendor portal screens; real per-file upload progress; live submit, status, pending correction, and resubmit; allowlisted worker processing; authorization checks; extraction-result reads; owner-only resubmit prefill; approved-vendor submission blocking; isolated failed-upload retry; acceptance report |
-| Tasks pending | Phase 9 is not started. |
+| Tasks pending | None for Phase 8. |
 | Known issues | The live upload contract accepts files up to 5 MB. Local backend `CORS_ORIGINS` must include `http://localhost:5173`. `sessionStorage` JWT storage remains an MVP XSS limitation. Phase 4 tests leave synthetic queued jobs. |
 | Tests executed and results | Frontend `npm run build`: PASS. Backend Phase 2–7 suite: 158 ran, OK. Browser Tests A, B, and C passed. Closure checks covered extraction display, owner-only prefill, approved-vendor blocking, and isolated failed-upload retry as recorded in `phases/Phase_08_Vendor_Portal/ACCEPTANCE_REPORT.md`. |
 | Files created or modified | `design/`; `frontend/` vendor screens; `backend/app/services/submissions.py`; `backend/app/schemas/submission.py`; `backend/app/validation/persistence.py`; upload and validation tests; `IMPLEMENTATION_STATUS.md`; `IMPLEMENTATION_ROADMAP.md`; Phase 8 README and acceptance report; `phases/README.md`. |
-| Dependencies or blockers | None for Phase 8 completion. Phase 9 has not been started. |
+| Dependencies or blockers | None for Phase 8 completion. Phase 9 is Completed. |
 | Date of last update | 2026-12-29 |
 
 ---
@@ -293,14 +293,14 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 
 | Field | Value |
 |---|---|
-| Status | Not Started |
-| Tasks completed | None |
-| Tasks pending | Admin queue; evidence review; overrides; reprocess; vendor master visibility; audit history |
-| Known issues | No admin UI exists |
-| Tests executed and results | None |
-| Files created or modified | None |
-| Dependencies or blockers | Phase 8 Completed. Phase 9 still requires explicit assignment. |
-| Date of last update | 2026-12-27 |
+| Status | Completed |
+| Tasks completed | Admin login and role-based routing; dashboard KPIs; submission queue with search, filters, and pagination; submission detail with document previews, extraction, and validation evidence; approve/pending/reject with required notes; section 8.11 override enforcement; masked identifiers; timed reveal with audit logging; audit history; vendor-master list; reprocess action; loading/empty/error/responsive states |
+| Tasks pending | None for Phase 9 |
+| Known issues | Isolated Phase 9 test rows remain in the shared database. Earlier phases still leave synthetic queued jobs. The live browser reveal click was not submitted; backend tests cover reveal, expiry, and audit without storing secrets. `sessionStorage` JWT storage remains an MVP XSS limitation. |
+| Tests executed and results | Phase 9 admin tests: 12 ran, OK. Frontend `npm run build`: PASS. Full backend suite: 170 ran, OK. Browser checks covered admin login, live dashboard, queue, processed-case evidence, original versus normalized values, the happy path and four edge cases, keep-pending, masked reveal controls, audit search, vendor-route blocking, and 390px layout. See `phases/Phase_09_Admin_Portal_and_Review_Operations/ACCEPTANCE_REPORT.md`. |
+| Files created or modified | `design/admin/`; `design/README.md`; `backend/app/api/admin.py`; `backend/app/services/admin.py`; `backend/app/schemas/review.py`; `backend/tests/test_admin.py`; `frontend/` admin pages, layout, routes, and API client; Phase 9 README and acceptance report; `frontend/README.md`; `phases/README.md`; `IMPLEMENTATION_ROADMAP.md`; this status file. |
+| Dependencies or blockers | None for Phase 9 completion. Phase 10 still requires explicit assignment. |
+| Date of last update | 2026-12-29 |
 
 ---
 
@@ -314,7 +314,7 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 | Known issues | No deployment configuration exists. Docker is not installed. Render and Vercel credentials are unset. |
 | Tests executed and results | None |
 | Files created or modified | None |
-| Dependencies or blockers | Phase 9 incomplete; Docker missing; deploy credentials unset |
+| Dependencies or blockers | Phase 9 Completed. Phase 10 still requires explicit assignment. Docker missing; deploy credentials unset |
 | Date of last update | 2026-12-27 |
 
 ---
@@ -638,14 +638,30 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 - Protected submissions remained queued. The unrestricted worker was not started.
 - Frontend build passed. Backend suite: 158 ran, OK. Phase 9 was not started. Did not commit.
 
+### 2026-12-29 — Phase 9 admin portal and review operations
+
+- Saved the four Stitch admin screens to `design/admin/` and extended the existing Vite React app with admin routes, layout, dashboard, queue, detail, reveal, audit, vendors, and profile pages.
+- Added FastAPI admin dashboard, queue, detail, audit, review, reveal, and vendor-list APIs. Sensitive identifiers stay masked by default. Reveal requires a reason, remasks after 60 seconds, and writes `sensitive_unmasked` without storing the revealed value.
+- Review actions require a note. Approve is blocked for architecture section 8.11 non-overridable failures, including confirmed duplicates and unreadable mandatory documents. Near-match approval writes `vendor_master` with `approved_by=admin`.
+- Browser verification used live API data. Isolated case `82a906bb-6fad-4b72-8ded-f2d2cc2cd208` was kept pending. Processed case `ad6127f8-f8b6-4192-814c-450014b93e12` was opened read-only. Vendor login could not open `/admin/dashboard`.
+- Protected submissions remained queued. The unrestricted worker was not started. Phase 9 tests: 12 ran, OK. Frontend build passed. Full backend suite: 170 ran, OK.
+- Phase 9 is Completed. Phase 10 was not started.
+
+### 2026-12-29 — Phase 9 completion review
+
+- Added original and normalized values to the admin extraction table and validation evidence, matching the roadmap evidence-inspection task.
+- Opened the happy path and the four architecture edge cases in the admin portal without issuing new decisions on those existing packets.
+- Confirmed duplicate, mismatched tax identity, and unreadable-document cases showed approval locked. The bank-name near-match case remained reviewable after a required note.
+- Frontend production build passed. Phase 10 was not started.
+
 ---
 
 ## Open decisions
 
 1. `ARCHITECTURE.md` section 14 still describes a three-day calendar. Confirm that day-to-day execution now follows the 12-phase roadmap.
 2. Confirm whether Phase 10 should use a separate Render worker service or the architecture’s co-located worker fallback.
-3. Phase 8 is Completed, including the approved extraction-read, prefill, approved-vendor blocking, and failed-upload retry closure work. Phase 9 still requires explicit assignment.
-4. Git is initialized. The repository contains the Phase 1–7 commit history, ending at `f1400e9 Complete Phase 7 - Background Processing and Reliability`.
+3. Phase 8 is Completed, including the approved extraction-read, prefill, approved-vendor blocking, and failed-upload retry closure work. Phase 9 is Completed. Phase 10 still requires explicit assignment.
+4. Git is initialized. The repository contains the Phase 1–9 commit history after the Phase 9 completion commit. The previous Phase 8 commit is `349654b Complete Phase 8 - Vendor Portal and Closure`.
 5. Node.js LTS is installed. Docker is still needed before local Phase 10 image builds.
 6. Confirm Render and Vercel credentials before Phase 10. Missing local credentials do not prove those accounts are absent.
 7. Phase 2–5 pins, including `pymupdf==2.3`, `pypdfium2==5.16.1`, `pytesseract==0.3.13`, and `Pillow==13.0.0`, were verified on Python 3.13.3.
