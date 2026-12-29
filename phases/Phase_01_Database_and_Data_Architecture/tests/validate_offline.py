@@ -131,6 +131,8 @@ def main() -> int:
     emails = {item["email"] for item in config["users"]}
     if emails != {"vendor@demo.local", "vendor2@demo.local", "admin@demo.local"}:
         fail(f"Unexpected seed emails: {emails}")
+    if any(str(item.get("password") or "").strip() for item in config["users"]):
+        fail("Committed seed_config.example.json must not contain demo passwords")
     apex = config["apex_master"]
     if apex["legal_name"] != "Apex Industrial Supplies Private Limited":
         fail("Apex legal name mismatch")

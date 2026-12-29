@@ -14,7 +14,7 @@ import time
 from typing import Any
 from uuid import UUID
 
-from app.config import get_settings
+from app.config import ConfigurationError, get_settings
 from app.db import DatabaseUnavailable
 from app.logging_setup import configure_logging
 from app.services.jobs import (
@@ -154,6 +154,10 @@ class Worker:
 
 
 def main() -> None:
+    try:
+        get_settings()
+    except ConfigurationError as exc:
+        raise SystemExit(str(exc)) from exc
     worker = Worker()
     signal.signal(signal.SIGINT, worker.request_stop)
     signal.signal(signal.SIGTERM, worker.request_stop)

@@ -16,6 +16,9 @@ BEARER_PATTERN = re.compile(r"Bearer\s+[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)
 ACCOUNT_PATTERN = re.compile(r"\b\d{9,18}\b")
 JWT_PATTERN = re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")
 SIGNED_TOKEN_PATTERN = re.compile(r"([?&]token=)[^&\s\"]+", re.IGNORECASE)
+PAN_PATTERN = re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b")
+GSTIN_PATTERN = re.compile(r"\b[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b")
+CIN_PATTERN = re.compile(r"\b[LU][0-9]{5}[A-Z]{2}[0-9]{4}[A-Z]{3}[0-9]{6}\b")
 
 
 def redact_text(value: str) -> str:
@@ -23,6 +26,9 @@ def redact_text(value: str) -> str:
     redacted = BEARER_PATTERN.sub("Bearer [REDACTED]", redacted)
     redacted = JWT_PATTERN.sub("[REDACTED_JWT]", redacted)
     redacted = SIGNED_TOKEN_PATTERN.sub(r"\1[REDACTED]", redacted)
+    redacted = GSTIN_PATTERN.sub("[REDACTED_GSTIN]", redacted)
+    redacted = CIN_PATTERN.sub("[REDACTED_CIN]", redacted)
+    redacted = PAN_PATTERN.sub("[REDACTED_PAN]", redacted)
     redacted = ACCOUNT_PATTERN.sub("[REDACTED_ACCOUNT]", redacted)
     return redacted
 

@@ -20,8 +20,16 @@ import psycopg
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
+BACKEND_DIR = ROOT / "backend"
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.config import demo_development_target_error  # noqa: E402
+
 MIGRATIONS_DIR = ROOT / "backend" / "migrations"
 ENV_PATH = ROOT / "backend" / ".env"
+DEV_ENV_PATH = ROOT / "backend" / ".env.development"
+DEMO_ENV_PATH = ROOT / "backend" / ".env.demo"
 MIGRATION_NAME = re.compile(r"^(\d{3})_.+\.sql$")
 
 # Sentinels let the runner recognise migrations that were applied before
@@ -50,14 +58,37 @@ APPLIED_SENTINELS = {
 }
 
 
-def load_environment() -> None:
-    """Load backend/.env without overriding an explicitly supplied process value."""
+def demo_mode(argv: list[str] | None = None) -> bool:
+    args = sys.argv[1:] if argv is None else argv
+    if "--demo" in args:
+        return True
+    return os.environ.get("APP_ENV", "").strip().lower() == "demo"
+
+
+def load_environment(demo: bool = False) -> None:
+    """Load the matching env file without overriding an explicitly supplied process value.
+
+    Demo mode never reads the development `.env` file.
+    """
+    if demo:
+        load_dotenv(DEMO_ENV_PATH, override=False)
+        return
+    load_dotenv(DEV_ENV_PATH, override=False)
     load_dotenv(ENV_PATH, override=False)
 
 
-def resolve_database_url() -> str:
-    load_environment()
+def resolve_database_url(demo: bool = False) -> str:
+    load_environment(demo=demo)
     return os.environ.get("DATABASE_URL", "").strip()
+
+
+def refuse_development_database_for_demo(database_url: str) -> None:
+    target_error = demo_development_target_error(
+        database_url=database_url,
+        supabase_url=os.environ.get("SUPABASE_URL", "").strip(),
+    )
+    if target_error:
+        raise SystemExit(f"Demo migrations refused: {target_error}")
 
 
 def migration_files() -> list[Path]:
@@ -86,11 +117,14 @@ def missing_database_url_error() -> int:
     return 2
 
 
-def check_env_only() -> int:
-    database_url = resolve_database_url()
+def check_env_only(demo: bool = False) -> int:
+    database_url = resolve_database_url(demo=demo)
     files = migration_files()
     if not database_url:
         return missing_database_url_error()
+    if demo:
+        refuse_development_database_for_demo(database_url)
+        print("Demo environment selected. Development .env was not loaded.")
     print("DATABASE_URL is set.")
     print("Migration order:")
     for path in files:
@@ -169,12 +203,15 @@ def migration_status(database_url: str) -> dict[str, list[str]]:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
+    demo = demo_mode(args)
     if "--check-env" in args:
-        return check_env_only()
+        return check_env_only(demo=demo)
 
-    database_url = resolve_database_url()
+    database_url = resolve_database_url(demo=demo)
     if not database_url:
         return missing_database_url_error()
+    if demo:
+        refuse_development_database_for_demo(database_url)
 
     files = migration_files()
     if "--dry-run" in args:

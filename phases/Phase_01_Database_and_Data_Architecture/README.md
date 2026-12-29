@@ -12,7 +12,7 @@ Live schema files are in `backend/migrations/`. Seed code is in `backend/app/see
 
 - Ordered migrations `backend/migrations/001_extensions.sql` through `015_indexes.sql`
 - Seed script `backend/app/seed/seed_demo.py`
-- Demo seed config `backend/app/seed/seed_config.example.json`
+- Demo seed config `backend/app/seed/seed_config.example.json` with empty password placeholders
 - Env names in `backend/.env.example`
 - Apply procedure in `APPLY.md`
 - Migration runner `apply_migrations.py`, which loads `backend/.env` and preserves a process `DATABASE_URL`

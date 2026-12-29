@@ -1,0 +1,107 @@
+# Render Blueprint for the demo/production API and dedicated worker.
+# Set secret values in the Render dashboard. Do not put secrets in this file.
+# Use a separate Supabase project from development. Never reuse development JWT secrets.
+
+services:
+  - type: web
+    name: vendor-onboarding-api
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: ./start-api.sh
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: demo
+      - key: EXTRACTION_MODE
+        value: live
+      - key: GROQ_MODEL
+        value: qwen/qwen3.8-27b
+      - key: SUPABASE_STORAGE_BUCKET
+        value: vendor-docs
+      - key: TESSERACT_CMD
+        value: /usr/bin/tesseract
+      - key: JWT_EXPIRE_MINUTES
+        value: "60"
+      - key: PDF_PAGE_CAP
+        value: "3"
+      - key: DOCUMENT_TIMEOUT_SECONDS
+        value: "540"
+      - key: JOB_TIMEOUT_SECONDS
+        value: "2400"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DEVELOPMENT_SUPABASE_PROJECT_REF
+        value: vobhdrkxjsuufhzojnlw
+      - key: DEVELOPMENT_DATABASE_HOST
+        value: db.vobhdrkxjsuufhzojnlw.supabase.co
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: AUDIT_HASH_KEY
+        sync: false
+      - key: DEVELOPMENT_JWT_SECRET_SHA256
+        sync: false
+      - key: DEVELOPMENT_AUDIT_HASH_KEY_SHA256
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+
+  - type: worker
+    name: vendor-onboarding-worker
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: ./start-worker.sh
+    envVars:
+      - key: APP_ENV
+        value: demo
+      - key: EXTRACTION_MODE
+        value: live
+      - key: GROQ_MODEL
+        value: qwen/qwen3.8-27b
+      - key: SUPABASE_STORAGE_BUCKET
+        value: vendor-docs
+      - key: TESSERACT_CMD
+        value: /usr/bin/tesseract
+      - key: WORKER_ID
+        value: render-worker-1
+      - key: PDF_PAGE_CAP
+        value: "3"
+      - key: DOCUMENT_TIMEOUT_SECONDS
+        value: "540"
+      - key: JOB_TIMEOUT_SECONDS
+        value: "2400"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DEVELOPMENT_SUPABASE_PROJECT_REF
+        value: vobhdrkxjsuufhzojnlw
+      - key: DEVELOPMENT_DATABASE_HOST
+        value: db.vobhdrkxjsuufhzojnlw.supabase.co
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: AUDIT_HASH_KEY
+        sync: false
+      - key: DEVELOPMENT_JWT_SECRET_SHA256
+        sync: false
+      - key: DEVELOPMENT_AUDIT_HASH_KEY_SHA256
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

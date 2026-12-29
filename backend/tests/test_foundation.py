@@ -52,7 +52,11 @@ class FoundationTests(unittest.TestCase):
         self.assertIn(body["storage"], {"ok", "not_configured", "error"})
         if body["storage"] == "error":
             self.fail("storage ping failed")
-        if body["tesseract"] == "ok" and body["tesseract_eng"] == "ok" and body["storage"] != "error":
+        if (
+            body["tesseract"] == "ok"
+            and body["tesseract_eng"] == "ok"
+            and body["storage"] == "ok"
+        ):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(body["status"], "ok")
         else:
@@ -85,14 +89,16 @@ class FoundationTests(unittest.TestCase):
         sample = (
             "Authorization Bearer abc.def.ghi "
             "postgresql://postgres:secret@db.example.supabase.co:5432/postgres "
-            "account 123456789012"
+            "account 123456789012 PAN AABCT1234C"
         )
         redacted = redact_text(sample)
         self.assertNotIn("secret", redacted)
         self.assertNotIn("123456789012", redacted)
+        self.assertNotIn("AABCT1234C", redacted)
         self.assertNotIn("postgresql://postgres:secret@", redacted)
         self.assertIn("[REDACTED_DATABASE_URL]", redacted)
         self.assertIn("[REDACTED_ACCOUNT]", redacted)
+        self.assertIn("[REDACTED_PAN]", redacted)
 
     def test_logs_do_not_print_database_url(self) -> None:
         configure_logging("INFO")

@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+!.env.development.example
+!.env.demo.example
+app/seed/seed_config.json
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+tests/
+*.log

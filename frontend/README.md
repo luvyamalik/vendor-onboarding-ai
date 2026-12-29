@@ -43,3 +43,7 @@ npm run build
 ```
 
 JWT is stored in `sessionStorage` for the MVP. Any script on this origin can read that token.
+
+## Demo / production
+
+Deploy this directory to Vercel. Set only `VITE_API_BASE_URL` to the Render API URL. See `frontend/.env.production.example` and `frontend/vercel.json`. Do not add backend secrets to the frontend environment.

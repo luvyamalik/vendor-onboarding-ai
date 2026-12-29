@@ -26,12 +26,22 @@ class EnvLoadingTests(unittest.TestCase):
     def setUp(self) -> None:
         self.runner = load_runner()
         self.original_url = os.environ.get("DATABASE_URL")
+        self.original_ref = os.environ.get("DEVELOPMENT_SUPABASE_PROJECT_REF")
+        self.original_host = os.environ.get("DEVELOPMENT_DATABASE_HOST")
 
     def tearDown(self) -> None:
         if self.original_url is None:
             os.environ.pop("DATABASE_URL", None)
         else:
             os.environ["DATABASE_URL"] = self.original_url
+        for key, original in (
+            ("DEVELOPMENT_SUPABASE_PROJECT_REF", self.original_ref),
+            ("DEVELOPMENT_DATABASE_HOST", self.original_host),
+        ):
+            if original is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = original
 
     def test_migration_order_is_numeric_and_includes_016(self) -> None:
         names = [path.name for path in self.runner.migration_files()]
@@ -73,6 +83,40 @@ class EnvLoadingTests(unittest.TestCase):
         with patch.object(self.runner.psycopg, "connect") as connect:
             code = self.runner.main(["--check-env"])
         self.assertEqual(code, 0)
+        connect.assert_not_called()
+
+    def test_demo_check_env_requires_configured_development_project(self) -> None:
+        os.environ["DATABASE_URL"] = "postgresql://postgres:example@db.demoprojectref0001.supabase.co:5432/postgres"
+        original_ref = os.environ.get("DEVELOPMENT_SUPABASE_PROJECT_REF")
+        original_host = os.environ.get("DEVELOPMENT_DATABASE_HOST")
+        os.environ.pop("DEVELOPMENT_SUPABASE_PROJECT_REF", None)
+        os.environ.pop("DEVELOPMENT_DATABASE_HOST", None)
+        try:
+            with patch.object(self.runner, "load_environment"):
+                with self.assertRaises(SystemExit) as raised:
+                    self.runner.main(["--demo", "--check-env"])
+            self.assertIn("DEVELOPMENT_SUPABASE_PROJECT_REF", str(raised.exception))
+        finally:
+            if original_ref is None:
+                os.environ.pop("DEVELOPMENT_SUPABASE_PROJECT_REF", None)
+            else:
+                os.environ["DEVELOPMENT_SUPABASE_PROJECT_REF"] = original_ref
+            if original_host is None:
+                os.environ.pop("DEVELOPMENT_DATABASE_HOST", None)
+            else:
+                os.environ["DEVELOPMENT_DATABASE_HOST"] = original_host
+
+    def test_demo_check_env_refuses_configured_development_project(self) -> None:
+        os.environ["DATABASE_URL"] = (
+            "postgresql://postgres:example@db.devprojectref000001.supabase.co:5432/postgres"
+        )
+        os.environ["DEVELOPMENT_SUPABASE_PROJECT_REF"] = "devprojectref000001"
+        os.environ["DEVELOPMENT_DATABASE_HOST"] = "db.devprojectref000001.supabase.co"
+        with patch.object(self.runner, "load_environment"):
+            with patch.object(self.runner.psycopg, "connect") as connect:
+                with self.assertRaises(SystemExit) as raised:
+                    self.runner.main(["--demo", "--check-env"])
+        self.assertIn("development Supabase project", str(raised.exception))
         connect.assert_not_called()
 
 

@@ -42,7 +42,7 @@ This inserts:
 - `admin@demo.local`
 - Apex Industrial Supplies Private Limited in `vendor_master`
 
-Demo passwords live in `backend/app/seed/seed_config.example.json`. They are prototype credentials, not production secrets.
+`backend/app/seed/seed_config.example.json` contains no passwords. Set `SEED_VENDOR_PASSWORD`, `SEED_VENDOR2_PASSWORD`, and `SEED_ADMIN_PASSWORD`, or create untracked `backend/app/seed/seed_config.json`, before seeding. Each password must be at least 12 characters, must not be a weak or placeholder value, and all three must be different.
 
 ## Live tests
 
@@ -52,4 +52,4 @@ python phases/Phase_01_Database_and_Data_Architecture/tests/test_schema_live.py
 
 The apply script, seed script, and live tests were executed on 2026-12-27. See `TEST_RESULTS.md`.
 
-`seed_demo.py` and `test_schema_live.py` read `DATABASE_URL` from the process environment. Load `backend/.env` first if the variable is not already set.
+`seed_demo.py` loads `backend/.env` for development, or `backend/.env.demo` with `--demo`. It still requires configured seed passwords and will not read passwords from the committed example file. `test_schema_live.py` reads `DATABASE_URL` from the process environment. Load `backend/.env` first if the variable is not already set.

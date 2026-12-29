@@ -144,7 +144,7 @@ Use the existing Phase 1 seed accounts:
 | `vendor2@demo.local` | vendor |
 | `admin@demo.local` | admin |
 
-Demo passwords remain in `backend/app/seed/seed_config.example.json`. They are stored in the database only as bcrypt hashes.
+Demo passwords are supplied through `SEED_VENDOR_PASSWORD`, `SEED_VENDOR2_PASSWORD`, and `SEED_ADMIN_PASSWORD`, or untracked `backend/app/seed/seed_config.json`. Each password must be at least 12 characters, must not be a weak or placeholder value, and all three must be different. The committed example file contains no passwords. The database stores only bcrypt hashes.
 
 ## How to run
 

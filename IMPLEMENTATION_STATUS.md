@@ -2,9 +2,9 @@
 
 Live progress tracker. Update this file after every phase or implementation session.
 
-**Last updated:** 2026-12-29
-**Current assigned phase:** Phase 9 — Admin Portal and Review Operations.
-**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. Phase 4 upload APIs and live private Supabase Storage are verified. Phase 5 hybrid extraction, live Tesseract OCR, and live Groq extraction are verified. Phase 6 deterministic validation and decision logic is implemented. Phase 7 Postgres worker, retries, recovery, stale-worker fencing, and worker health are implemented. Phase 8 vendor portal is implemented and the submit → decision → pending correction → resubmit loop was verified against the real API and an allowlisted worker. Phase 9 admin portal, review APIs, masking, reveal audit, and override rules are implemented and verified against live API data.
+**Last updated:** 2026-12-30
+**Current assigned phase:** Phase 10 — Security, Monitoring and Production Deployment.
+**Repository state:** Phase 1 schema is applied and seeded. Phase 2 FastAPI foundation is implemented. Phase 3 JWT authentication and role guards are implemented. Phase 4 upload APIs and live private Supabase Storage are verified. Phase 5 hybrid extraction, live Tesseract OCR, and live Groq extraction are verified. Phase 6 deterministic validation and decision logic is implemented. Phase 7 Postgres worker, retries, recovery, stale-worker fencing, and worker health are implemented. Phase 8 vendor portal is implemented and the submit → decision → pending correction → resubmit loop was verified against the real API and an allowlisted worker. Phase 9 admin portal, review APIs, masking, reveal audit, and override rules are implemented and verified against live API data. Phase 10 local security hardening and deploy files are in place. Production deploy is blocked.
 
 Status values: `Not Started` / `In Progress` / `Blocked` / `Completed`
 
@@ -26,10 +26,10 @@ A phase may be marked Completed only when its acceptance criteria in `IMPLEMENTA
 | 7 | Background Processing and Reliability | Completed |
 | 8 | Vendor Portal | Completed |
 | 9 | Admin Portal and Review Operations | Completed |
-| 10 | Security, Monitoring and Production Deployment | Not Started |
+| 10 | Security, Monitoring and Production Deployment | Blocked |
 | 11 | End-to-End Testing and Production Release | Not Started |
 
-Phase 7 is Completed. The Postgres worker claims queued jobs, fences stale-worker writes, runs Phase 5 extraction and Phase 6 validation, persists the decision, recovers stale locks, and reports heartbeat health. Phase 8 is Completed. The vendor portal completed submit → status → pending correction → resubmit against the real API and an allowlisted worker. Phase 9 is Completed. The admin portal reviews live cases, masks sensitive fields by default, records reviewer notes, and enforces architecture section 8.11 override rules.
+Phase 7 is Completed. The Postgres worker claims queued jobs, fences stale-worker writes, runs Phase 5 extraction and Phase 6 validation, persists the decision, recovers stale locks, and reports heartbeat health. Phase 8 is Completed. The vendor portal completed submit → status → pending correction → resubmit against the real API and an allowlisted worker. Phase 9 is Completed. The admin portal reviews live cases, masks sensitive fields by default, records reviewer notes, and enforces architecture section 8.11 override rules. Phase 10 is Blocked. Local security fixes, environment separation, Dockerfile, Render blueprint, and Vercel config exist. Docker, a separate Supabase target, and Render/Vercel access are missing, so the system is not deployed.
 
 ---
 
@@ -90,15 +90,22 @@ Present after Phase 8 visual implementation:
 - Real per-file upload progress and Phase 8 acceptance evidence
 - `design/DESIGN_SYSTEM.md` and `design/screens/` reference images, including the correction and resubmission screen
 
+Present after Phase 10 local work:
+
+- `backend/Dockerfile`, start scripts, `render.yaml`, `frontend/vercel.json`
+- Root `README.md` and Phase 10 deployment/security records
+- Demo env loading that refuses the development database host
+
 Not present:
 
 - `demo-docs/`
-- Docker, root README
-- Admin visual interfaces
+- A built Docker image
+- Live Render or Vercel URLs
+- A separate demo/production Supabase project
 
-`backend/.env` exists locally and is gitignored. Secret values are not recorded here. Local `JWT_SECRET`, `SUPABASE_URL`, the storage key, and `GROQ_API_KEY` are set. `GROQ_MODEL` is `qwen/qwen3.8-27b`. Tesseract `eng` is installed.
+`backend/.env` exists locally and is gitignored. Secret values are not recorded here. Local `JWT_SECRET`, `SUPABASE_URL`, the storage key, `GROQ_API_KEY`, and `AUDIT_HASH_KEY` are set. `GROQ_MODEL` is `qwen/qwen3.8-27b`. Tesseract `eng` is installed.
 
-Readiness: **not ready for feature demo**. Login, live upload, live extraction, deterministic validation, the worker, and the vendor portal screens work. A full vendor submit-to-decision demo still needs an approved processing run.
+Readiness: **not ready for production demo**. Local portals work. There is no deployed frontend or API URL.
 
 ---
 
@@ -299,7 +306,7 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 | Known issues | Isolated Phase 9 test rows remain in the shared database. Earlier phases still leave synthetic queued jobs. The live browser reveal click was not submitted; backend tests cover reveal, expiry, and audit without storing secrets. `sessionStorage` JWT storage remains an MVP XSS limitation. |
 | Tests executed and results | Phase 9 admin tests: 12 ran, OK. Frontend `npm run build`: PASS. Full backend suite: 170 ran, OK. Browser checks covered admin login, live dashboard, queue, processed-case evidence, original versus normalized values, the happy path and four edge cases, keep-pending, masked reveal controls, audit search, vendor-route blocking, and 390px layout. See `phases/Phase_09_Admin_Portal_and_Review_Operations/ACCEPTANCE_REPORT.md`. |
 | Files created or modified | `design/admin/`; `design/README.md`; `backend/app/api/admin.py`; `backend/app/services/admin.py`; `backend/app/schemas/review.py`; `backend/tests/test_admin.py`; `frontend/` admin pages, layout, routes, and API client; Phase 9 README and acceptance report; `frontend/README.md`; `phases/README.md`; `IMPLEMENTATION_ROADMAP.md`; this status file. |
-| Dependencies or blockers | None for Phase 9 completion. Phase 10 still requires explicit assignment. |
+| Dependencies or blockers | None for Phase 9 completion. Phase 10 is Blocked. |
 | Date of last update | 2026-12-29 |
 
 ---
@@ -308,14 +315,14 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 
 | Field | Value |
 |---|---|
-| Status | Not Started |
-| Tasks completed | None |
-| Tasks pending | Security review; env separation; Docker/Tesseract; Render API and worker; Vercel frontend; Supabase production config; smoke tests |
-| Known issues | No deployment configuration exists. Docker is not installed. Render and Vercel credentials are unset. |
-| Tests executed and results | None |
-| Files created or modified | None |
-| Dependencies or blockers | Phase 9 Completed. Phase 10 still requires explicit assignment. Docker missing; deploy credentials unset |
-| Date of last update | 2026-12-27 |
+| Status | Blocked |
+| Tasks completed | Security audit and local fixes; demo/development env separation; Dockerfile and start scripts; Render API/worker blueprint; Vercel SPA config; deployment docs; security checklist; local health, CORS, storage-privacy, and audit-immutability checks; trusted-proxy allowlist; configured development-project refusal; independent demo secret checks; committed seed example no longer contains demo passwords; seed passwords must be at least 12 characters, not weak, and all different |
+| Tasks pending | Docker image build and `tesseract --list-langs`; Render API and worker deploy; Vercel frontend deploy; separate Supabase demo project, migrations, private bucket, and seed; deployed smoke tests |
+| Known issues | Docker is not installed. Docker Desktop install failed with exit code 8. Current user is not Administrator. WSL is not installed. No Git remote. Render/Vercel tokens unset. No separate demo Supabase credentials. Development host `db.vobhdrkxjsuufhzojnlw.supabase.co` was not used as production. Local worker heartbeat is stale because no unrestricted worker was started. Previously committed demo seed passwords remain in Git history and still match the current development database hashes until those accounts are rotated. Seed inserts use `ON CONFLICT DO NOTHING`, so reseeding does not rotate existing hashes. |
+| Tests executed and results | Phase 10 security tests: 19/19 PASS. Foundation tests: PASS. Auth tests: 17 ran, OK, 2 skipped because demo seed passwords are not configured. Seed password tests: 7/7 PASS. Offline seed validation: PASS. Migration env-loading tests: 7/7 PASS. Full backend suite: 189 ran, OK, 4 skipped. Demo migration `--check-env` accepted the separate demo database and refused a development `DATABASE_URL`. Docker build and deployed smoke tests were not run. |
+| Files created or modified | `backend/app/config.py`, `main.py`, `logging_setup.py`, `api/health.py`, `worker.py`, `seed/seed_demo.py`, `seed/seed_config.example.json`; `backend/Dockerfile`, `.dockerignore`, start scripts, `forwarded_allow_ips.default`; `backend/tests/test_security_deploy.py`, `test_foundation.py`, `test_auth.py`, `test_seed_passwords.py`; env examples; `render.yaml`; `frontend/vercel.json`, `.env.production.example`, README, `.gitignore`; root `.gitignore` and `README.md`; Phase 1 `apply_migrations.py`, env-loading tests, offline validator, `APPLY.md`, and README; Phase 3 README; Phase 10 docs; `phases/README.md`; this status file. `ARCHITECTURE.md` was not modified. |
+| Dependencies or blockers | Docker Desktop with administrator rights and WSL2; a separate demo/production Supabase project; Render and Vercel access; an approved Git remote if Render/Vercel deploy from Git. Do not reuse development JWT secrets or the development database. |
+| Date of last update | 2026-12-30 |
 
 ---
 
@@ -654,14 +661,45 @@ No `.env` files were found. Secret values were not printed. Missing environment 
 - Confirmed duplicate, mismatched tax identity, and unreadable-document cases showed approval locked. The bank-name near-match case remained reviewable after a required note.
 - Frontend production build passed. Phase 10 was not started.
 
+### 2026-12-29 — Phase 10 security, monitoring and production deployment
+
+- Confirmed Phase 9 is Completed and Phase 10 was explicitly assigned.
+- Audited secrets handling, JWT HS256, CORS allowlist, private `vendor-docs` storage, vendor ownership, admin authorization, log redaction, and audit immutability on the development environment.
+- Demo mode now refuses to load `backend/.env` and refuses the development database host. CORS wildcard origins are rejected. Logs redact PAN, GSTIN, and CIN. `/api/health` requires storage `ok`.
+- Created the backend Dockerfile, Render API/worker blueprint, and Vercel SPA config. Documents remain in Supabase Storage.
+- Local checks: health 200 with database/storage/Tesseract/`eng` ok; unknown CORS origin rejected; bucket private; audit update/delete rejected.
+- Frontend production build passed. Full backend suite: 181 ran, OK.
+- Docker is unavailable. Docker Desktop install failed with exit code 8. No separate Supabase, Render, or Vercel credentials were provided. No Git remote exists. The development database was not treated as production. The unrestricted worker was not started. Queued jobs were not deleted.
+- Phase 10 is Blocked, not Completed. Phase 11 was not started. Did not commit.
+
+### 2026-12-30 — Phase 10 security audit remediations
+
+- Replaced wildcard `--forwarded-allow-ips='*'` with a Render/Cloudflare trusted-proxy allowlist so client-IP rate limiting still works and public peers cannot spoof `X-Forwarded-For`.
+- Demo database protection now uses configured `DEVELOPMENT_SUPABASE_PROJECT_REF` / `DEVELOPMENT_DATABASE_HOST`, not local development `.env` files.
+- Demo `JWT_SECRET` and `AUDIT_HASH_KEY` must be independently generated, high-entropy, different from each other, and different from configured development secret fingerprints.
+- Phase 10 security tests: 19/19 PASS. Migration env-loading tests: 7/7 PASS. Full backend suite: 189 ran, OK, 4 skipped. Did not commit.
+
+### 2026-12-30 — Demo seed password placeholders
+
+- Confirmed `backend/app/seed/seed_config.example.json` previously held fixed demo passwords, not placeholders. Those values could authenticate the current development database users.
+- Seed is not run automatically on API or worker start. `seed_demo.py` previously loaded the committed example file and hashed those passwords.
+- Replaced committed example passwords with empty placeholders. Seed now reads `SEED_VENDOR_PASSWORD`, `SEED_VENDOR2_PASSWORD`, and `SEED_ADMIN_PASSWORD`, or untracked `backend/app/seed/seed_config.json`. Missing or placeholder passwords are refused.
+- Auth tests that log in seeded demo users skip unless those passwords are configured. Offline validation and the example-password test passed. Did not modify real environment files. Did not commit.
+
+### 2026-12-30 — Stronger demo seed password validation
+
+- Seed now requires each demo password to be at least 12 characters, rejects common weak and placeholder values, and requires all three passwords to be different.
+- Environment variables and untracked `backend/app/seed/seed_config.json` remain the only password sources. Validation errors name the setting and the rule, and do not include password values.
+- Added `backend/tests/test_seed_passwords.py` for short, weak, duplicate, and valid passwords. Did not modify real environment files. Did not commit.
+
 ---
 
 ## Open decisions
 
 1. `ARCHITECTURE.md` section 14 still describes a three-day calendar. Confirm that day-to-day execution now follows the 12-phase roadmap.
-2. Confirm whether Phase 10 should use a separate Render worker service or the architecture’s co-located worker fallback.
-3. Phase 8 is Completed, including the approved extraction-read, prefill, approved-vendor blocking, and failed-upload retry closure work. Phase 9 is Completed. Phase 10 still requires explicit assignment.
-4. Git is initialized. The repository contains the Phase 1–9 commit history after the Phase 9 completion commit. The previous Phase 8 commit is `349654b Complete Phase 8 - Vendor Portal and Closure`.
-5. Node.js LTS is installed. Docker is still needed before local Phase 10 image builds.
-6. Confirm Render and Vercel credentials before Phase 10. Missing local credentials do not prove those accounts are absent.
+2. Phase 10 prepared a dedicated Render worker service. Co-located mode remains the fallback in `backend/start-colocated.sh` if a second service is not feasible.
+3. Phase 9 is Completed. Phase 10 is Blocked pending Docker, a separate Supabase target, and Render/Vercel access.
+4. Git is initialized. The repository contains the Phase 1–9 commit history after the Phase 9 completion commit. There is no Git remote. Phase 10 changes are uncommitted.
+5. Node.js LTS is installed. Docker is still needed before local Phase 10 image builds. Docker Desktop install requires administrator rights and WSL2.
+6. Render and Vercel credentials are still required. Missing local credentials do not prove those accounts are absent.
 7. Phase 2–5 pins, including `pymupdf==2.3`, `pypdfium2==5.16.1`, `pytesseract==0.3.13`, and `Pillow==13.0.0`, were verified on Python 3.13.3.

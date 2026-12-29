@@ -17,7 +17,7 @@ from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.vendor import router as vendor_router
-from app.config import get_settings
+from app.config import ConfigurationError, get_settings
 from app.logging_setup import configure_logging, redact_text
 from app.rate_limit import limiter, rate_limit_exceeded_handler
 from app.schemas.errors import error_payload
@@ -77,7 +77,10 @@ def _safe_validation_errors(errors: list[Any]) -> list[Any]:
 
 
 def create_app() -> FastAPI:
-    settings = get_settings()
+    try:
+        settings = get_settings()
+    except ConfigurationError as exc:
+        raise RuntimeError(str(exc)) from exc
     configure_logging(settings.log_level)
     configure_tesseract()
 
@@ -95,8 +98,8 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "Accept"],
     )
 
     @app.middleware("http")
@@ -104,6 +107,10 @@ def create_app() -> FastAPI:
         started = time.perf_counter()
         response = await call_next(request)
         elapsed_ms = int((time.perf_counter() - started) * 1000)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-store"
         logger.info(
             "request method=%s path=%s status=%s duration_ms=%s",
             request.method,

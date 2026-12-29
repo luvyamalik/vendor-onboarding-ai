@@ -33,15 +33,16 @@ from app.deps import AuthUser, require_admin, require_vendor, require_vendor_own
 from app.main import create_app  # noqa: E402
 from app.rate_limit import limiter  # noqa: E402
 from app.security import JWT_ALGORITHM, hash_password  # noqa: E402
+from app.seed.seed_demo import EXAMPLE_CONFIG_PATH, SeedPasswordError, load_seed_users  # noqa: E402
 
-SEED_CONFIG = BACKEND_DIR / "app" / "seed" / "seed_config.example.json"
 TEST_PASSWORD = "Phase3Test#2026"
 
 
 def _seed_users() -> dict[str, dict]:
-    with SEED_CONFIG.open(encoding="utf-8") as handle:
-        payload = json.load(handle)
-    return {item["email"]: item for item in payload["users"]}
+    try:
+        return load_seed_users(require_passwords=True)
+    except SeedPasswordError as exc:
+        raise unittest.SkipTest(str(exc)) from exc
 
 
 def _assert_no_secrets(test: unittest.TestCase, response_text: str) -> None:
@@ -81,7 +82,10 @@ class AuthTests(unittest.TestCase):
         database_url = os.environ.get("DATABASE_URL", "").strip()
         if not database_url:
             raise unittest.SkipTest("DATABASE_URL must be set for Phase 3 auth tests")
-        cls.seed_users = _seed_users()
+        try:
+            cls.seed_users = _seed_users()
+        except unittest.SkipTest:
+            cls.seed_users = None
         cls.vendor_a_id = uuid.uuid4()
         cls.vendor_b_id = uuid.uuid4()
         cls.vendor_a_user_id = uuid.uuid4()
@@ -164,7 +168,14 @@ class AuthTests(unittest.TestCase):
         self.assertIn("jti", claims)
         _assert_no_secrets(self, response.text)
 
+    def test_example_seed_config_contains_no_passwords(self) -> None:
+        payload = json.loads(EXAMPLE_CONFIG_PATH.read_text(encoding="utf-8"))
+        for user in payload["users"]:
+            self.assertEqual(str(user.get("password") or ""), "")
+
     def test_seeded_demo_users_can_log_in(self) -> None:
+        if not self.seed_users:
+            self.skipTest("Demo seed passwords are not configured")
         for email in ("vendor@demo.local", "vendor2@demo.local", "admin@demo.local"):
             with self.subTest(email=email):
                 password = self.seed_users[email]["password"]
@@ -299,6 +310,8 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(other.json()["error"]["code"], "FORBIDDEN")
 
     def test_admin_guard_allows_admin_and_blocks_vendor_route(self) -> None:
+        if not self.seed_users:
+            self.skipTest("Demo seed passwords are not configured")
         admin = self.seed_users["admin@demo.local"]
         token = self._login_token("admin@demo.local", admin["password"])
         allowed = self.client.get("/api/test/admin-only", headers=self._auth_header(token))

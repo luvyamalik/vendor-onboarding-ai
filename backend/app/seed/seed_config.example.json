@@ -3,19 +3,19 @@
     {
       "email": "vendor@demo.local",
       "role": "vendor",
-      "password": "VendorDemo#2026",
+      "password": "",
       "vendor_key": "vendor"
     },
     {
       "email": "vendor2@demo.local",
       "role": "vendor",
-      "password": "Vendor2Demo#2026",
+      "password": "",
       "vendor_key": "vendor2"
     },
     {
       "email": "admin@demo.local",
       "role": "admin",
-      "password": "AdminDemo#2026",
+      "password": "",
       "vendor_key": null
     }
   ],

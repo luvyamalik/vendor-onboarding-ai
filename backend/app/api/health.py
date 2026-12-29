@@ -24,7 +24,7 @@ def health() -> JSONResponse:
     tesseract_eng_status = ping_tesseract_eng()
     healthy = (
         database_ok
-        and storage_status != "error"
+        and storage_status == "ok"
         and tesseract_status == "ok"
         and tesseract_eng_status == "ok"
     )

@@ -35,9 +35,9 @@ Do not copy or split the backend or frontend into phase folders. When a phase ch
 | `Phase_07_Background_Processing_and_Reliability` | Completed |
 | `Phase_08_Vendor_Portal` | Completed |
 | `Phase_09_Admin_Portal_and_Review_Operations` | Completed |
-| `Phase_10_Security_Monitoring_and_Production_Deployment` | Not Started |
+| `Phase_10_Security_Monitoring_and_Production_Deployment` | Blocked |
 | `Phase_11_End_to_End_Testing_and_Production_Release` | Not Started |
 
 Phase documentation, deliverable records, and phase tests belong in the matching folder. Application code stays in `backend/` and `frontend/`. Do not start a later phase until it is explicitly assigned.
 
-Phase 7 remains Completed. Phase 8 is Completed: the vendor loop was verified in the browser against the real API and an allowlisted worker. Phase 9 is Completed: the admin portal reviews live cases, masks sensitive fields, records reviewer notes, and enforces architecture section 8.11. Phase 10 has not been started.
+Phase 7 remains Completed. Phase 8 is Completed: the vendor loop was verified in the browser against the real API and an allowlisted worker. Phase 9 is Completed: the admin portal reviews live cases, masks sensitive fields, records reviewer notes, and enforces architecture section 8.11. Phase 10 is Blocked: local security hardening and deploy files exist, but Docker, a separate Supabase target, and Render/Vercel access are missing.
