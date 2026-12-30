@@ -18,6 +18,10 @@ def login_rate_limit() -> str:
     return get_settings().login_rate_limit
 
 
+def demo_session_rate_limit() -> str:
+    return get_settings().demo_session_rate_limit
+
+
 def submit_rate_limit() -> str:
     return get_settings().submit_rate_limit
 

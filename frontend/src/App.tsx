@@ -9,6 +9,7 @@ import { AdminQueuePage } from './pages/admin/AdminQueuePage'
 import { AdminRevealPage } from './pages/admin/AdminRevealPage'
 import { AdminSubmissionPage } from './pages/admin/AdminSubmissionPage'
 import { AdminVendorsPage } from './pages/admin/AdminVendorsPage'
+import { DemoEntryPage } from './pages/DemoEntryPage'
 import { LoginPage } from './pages/LoginPage'
 import { VendorHistoryPage } from './pages/VendorHistoryPage'
 import { VendorResubmitPage } from './pages/VendorResubmitPage'
@@ -18,7 +19,7 @@ import { VendorSubmitPage } from './pages/VendorSubmitPage'
 export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/login" replace />} />
+      <Route path="/" element={<DemoEntryPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route element={<VendorRoute />}>
         <Route element={<VendorLayout />}>

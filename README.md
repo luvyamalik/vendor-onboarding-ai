@@ -11,8 +11,9 @@ India-only private limited vendor onboarding with a React portal, FastAPI API, P
 3. Start the API from `backend/` with the local virtualenv or system Python.
 4. Start the frontend from `frontend/` with `npm run dev`.
 5. Do not start an unrestricted worker against the shared development database.
+6. Open `http://localhost:5173/` to start a guest reviewer session. Use `/login` for seeded vendor and admin accounts.
 
-Development uses `APP_ENV=development`. Demo uses `APP_ENV=demo` and never loads `backend/.env`.
+Development uses `APP_ENV=development`. Demo uses `APP_ENV=demo` and never loads `backend/.env`. Public reviewers receive a unique guest vendor JWT. They should upload sample documents only.
 
 ## Demo / production deployment
 

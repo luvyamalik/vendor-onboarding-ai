@@ -1,7 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
+import {
+  DEMO_SAMPLE_DOCUMENTS_MESSAGE,
+  guestLogoutStartsNewSession,
+  isGuestUser,
+} from '../../auth/guestSession'
 import { initialsFromEmail } from '../../lib/format'
 import { getCurrentSubmission } from '../../services/submissions'
 import { CountBadge } from '../ui/Badge'
@@ -15,10 +20,22 @@ const NAV = [
 ]
 
 export function VendorLayout() {
-  const { user, logout } = useAuth()
+  const { user, logout, restartGuestSession } = useAuth()
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [legalName, setLegalName] = useState<string | null>(null)
   const [correctionCount, setCorrectionCount] = useState(0)
+  const guest = isGuestUser(user)
+
+  async function onSignOut() {
+    if (guestLogoutStartsNewSession(user)) {
+      await restartGuestSession()
+      navigate('/vendor/submit', { replace: true })
+      return
+    }
+    await logout()
+    navigate('/login', { replace: true })
+  }
 
   useEffect(() => {
     getCurrentSubmission()
@@ -32,7 +49,7 @@ export function VendorLayout() {
           setCorrectionCount(0)
         }
       })
-  }, [])
+  }, [user?.id])
 
   const nav = (
     <nav className="flex flex-1 flex-col gap-1 px-3 py-4">
@@ -59,7 +76,7 @@ export function VendorLayout() {
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-outline-variant bg-surface-lowest lg:flex">
         <Brand />
         {nav}
-        <SidebarFooter onSignOut={() => void logout()} />
+        <SidebarFooter guest={guest} onSignOut={() => void onSignOut()} />
       </aside>
 
       {open ? (
@@ -68,7 +85,7 @@ export function VendorLayout() {
           <aside className="relative flex h-full w-60 flex-col bg-surface-lowest">
             <Brand />
             {nav}
-            <SidebarFooter onSignOut={() => void logout()} />
+            <SidebarFooter guest={guest} onSignOut={() => void onSignOut()} />
           </aside>
         </div>
       ) : null}
@@ -99,6 +116,11 @@ export function VendorLayout() {
           </div>
         </header>
         <main className="mx-auto min-w-0 max-w-6xl px-4 py-6 lg:px-8 lg:py-8">
+          {guest ? (
+            <p className="mb-4 rounded-[8px] border border-outline-variant bg-surface-lowest px-4 py-3 text-[13px] text-on-surface">
+              {DEMO_SAMPLE_DOCUMENTS_MESSAGE}
+            </p>
+          ) : null}
           <Outlet />
         </main>
       </div>
@@ -118,13 +140,13 @@ function Brand() {
   )
 }
 
-function SidebarFooter({ onSignOut }: { onSignOut: () => void }) {
+function SidebarFooter({ guest, onSignOut }: { guest: boolean; onSignOut: () => void }) {
   return (
     <div className="border-t border-outline-variant p-4">
       <p className="text-[12px] text-secondary">Need help with a submission?</p>
       <p className="mt-1 text-[12px] text-on-surface">Use the corrections page after a pending decision.</p>
       <button type="button" className="mt-4 text-[13px] font-medium text-secondary hover:text-on-surface" onClick={onSignOut}>
-        Sign out
+        {guest ? 'Start new demo session' : 'Sign out'}
       </button>
     </div>
   )

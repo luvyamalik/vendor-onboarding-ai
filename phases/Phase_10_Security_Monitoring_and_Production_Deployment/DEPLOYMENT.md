@@ -86,10 +86,13 @@ After both services are live:
 
 1. `GET /api/health` returns database, storage, Tesseract, and `eng` as `ok`
 2. `GET /api/health/worker` shows a fresh heartbeat
-3. Vendor and admin login succeed on the deployed frontend
-4. One digital PDF packet and one image/scanned packet reach a terminal decision
-5. Admin can open a signed document preview
-6. Vendor A cannot fetch vendor B's document URL
-7. CORS allows only the configured frontend origin
+3. Opening the deployed frontend `/` creates a guest vendor session and lands on `/vendor/submit`
+4. `/login` still accepts seeded vendor and admin credentials
+5. Vendor and admin login succeed on the deployed frontend
+6. One digital PDF packet and one image/scanned packet reach a terminal decision
+7. Admin can open a signed document preview
+8. Vendor A cannot fetch vendor B's document URL
+9. A guest session cannot call admin APIs
+10. CORS allows only the configured frontend origin
 
 Do not run these smoke tests against the development database. Do not start an unrestricted worker on the shared development queue.

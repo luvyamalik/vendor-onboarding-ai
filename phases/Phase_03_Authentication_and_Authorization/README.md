@@ -10,6 +10,7 @@ Auth application code lives in the central `backend/` directory.
 
 - bcrypt password verification against the existing `users.password_hash` column
 - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
+- `POST /api/auth/demo-session` for unique public reviewer guest vendor sessions
 - HS256 JWT access tokens with claims `sub`, `role`, `vendor_id`, `exp`, `iat`, and `jti`
 - 60-minute default expiry
 - Database revalidation of the current user and role on authenticated requests
@@ -65,6 +66,7 @@ Local `backend/.env` must contain a real `JWT_SECRET` before a normally started 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | POST | `/api/auth/login` | No | Email and password to JWT. Throttled. |
+| POST | `/api/auth/demo-session` | No | Creates a unique guest vendor and returns a vendor-only JWT. IP rate-limited. Never issues an admin token. |
 | POST | `/api/auth/logout` | Yes | Confirms logout. Client discards the token. |
 | GET | `/api/auth/me` | Yes | Current user from the database. |
 

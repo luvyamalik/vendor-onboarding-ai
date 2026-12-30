@@ -181,6 +181,7 @@ class Settings(BaseSettings):
     login_max_failed_attempts: int = 5
     login_lockout_minutes: int = 15
     login_rate_limit: str = "10/minute"
+    demo_session_rate_limit: str = "20/hour"
     submit_rate_limit: str = "10/hour"
     signed_url_rate_limit: str = "60/hour"
     admin_review_rate_limit: str = "30/hour"
@@ -236,6 +237,7 @@ class Settings(BaseSettings):
             "login_max_failed_attempts": self.login_max_failed_attempts,
             "login_lockout_minutes": self.login_lockout_minutes,
             "login_rate_limit": self.login_rate_limit,
+            "demo_session_rate_limit": self.demo_session_rate_limit,
             "audit_hash_key_set": bool(self.audit_hash_key.strip()),
         }
 

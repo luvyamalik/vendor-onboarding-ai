@@ -4,6 +4,7 @@ Vendor and admin portals implemented with Vite, React, TypeScript, React Router,
 
 ## Vendor routes
 
+- `/` creates or restores a guest reviewer session and opens `/vendor/submit`
 - `/login`
 - `/vendor/submit`
 - `/vendor/status`
@@ -20,7 +21,7 @@ Vendor and admin portals implemented with Vite, React, TypeScript, React Router,
 - `/admin/vendors`
 - `/admin/profile`
 
-Admin login uses the same `/login` page. Admin accounts are routed to `/admin/dashboard`. Vendor accounts cannot open admin pages.
+Admin login uses the same `/login` page. Admin accounts are routed to `/admin/dashboard`. Vendor accounts cannot open admin pages. Guest reviewer sessions stay vendor-only and show a sample-documents notice.
 
 ## Setup
 
@@ -40,6 +41,7 @@ Production build:
 
 ```text
 npm run build
+npm test
 ```
 
 JWT is stored in `sessionStorage` for the MVP. Any script on this origin can read that token.

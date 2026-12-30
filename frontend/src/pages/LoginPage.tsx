@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { loginRedirectPath } from '../auth/guestSession'
 import { EyeIcon, LockIcon, LogoMark, MailIcon } from '../components/icons'
 import { Button } from '../components/ui/Button'
 import { Field } from '../components/ui/Field'
@@ -15,11 +16,9 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  if (user?.role === 'vendor') {
-    return <Navigate to="/vendor/status" replace />
-  }
-  if (user?.role === 'admin') {
-    return <Navigate to="/admin/dashboard" replace />
+  const redirectTo = loginRedirectPath(user)
+  if (redirectTo) {
+    return <Navigate to={redirectTo} replace />
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -100,6 +99,13 @@ export function LoginPage() {
 
           <p className="mt-6 border-t border-outline-variant pt-4 text-[13px] text-on-surface-variant">
             Use the credentials issued for your vendor or compliance account.
+          </p>
+          <p className="mt-3 text-[13px] text-on-surface-variant">
+            Reviewers can{' '}
+            <Link className="font-medium text-primary" to="/">
+              open the public demo
+            </Link>
+            . Admin and seeded vendor accounts still sign in here.
           </p>
         </section>
       </main>

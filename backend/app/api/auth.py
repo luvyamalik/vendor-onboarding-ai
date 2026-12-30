@@ -9,7 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from app.config import get_settings
 from app.db import DatabaseUnavailable
 from app.deps import AuthUser, get_current_user
-from app.rate_limit import limiter, login_rate_limit
+from app.guest import GuestSessionError, create_guest_vendor_user, is_guest_email
+from app.rate_limit import demo_session_rate_limit, limiter, login_rate_limit
 from app.schemas.auth import LoginRequest, LoginResponse, LogoutResponse, UserPublic
 from app.security import (
     AuthConfigurationError,
@@ -88,6 +89,37 @@ def login(request: Request, body: LoginRequest, response: Response) -> LoginResp
     token, expires_in = create_access_token(
         user_id=user["id"],
         role=user["role"],
+        vendor_id=user["vendor_id"],
+    )
+    return LoginResponse(
+        access_token=token,
+        expires_in=expires_in,
+        user=UserPublic.model_validate(public_user(user)),
+    )
+
+
+@router.post("/demo-session", response_model=LoginResponse)
+@limiter.limit(demo_session_rate_limit)
+def demo_session(request: Request, response: Response) -> LoginResponse:
+    """Create a unique guest vendor session. Never issues an admin token."""
+    try:
+        jwt_secret()
+    except AuthConfigurationError:
+        raise _http_error(503, "SERVICE_UNAVAILABLE", "Authentication is not configured.") from None
+
+    try:
+        user = create_guest_vendor_user()
+    except DatabaseUnavailable:
+        raise _http_error(503, "SERVICE_UNAVAILABLE", "Database is unavailable.") from None
+    except GuestSessionError:
+        raise _http_error(500, "INTERNAL_ERROR", "Guest session could not be created.") from None
+
+    if user.get("role") != "vendor" or not is_guest_email(str(user.get("email") or "")):
+        raise _http_error(500, "INTERNAL_ERROR", "Guest session could not be created.")
+
+    token, expires_in = create_access_token(
+        user_id=user["id"],
+        role="vendor",
         vendor_id=user["vendor_id"],
     )
     return LoginResponse(
