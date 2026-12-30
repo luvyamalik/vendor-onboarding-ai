@@ -12,8 +12,10 @@ from urllib.parse import quote
 import httpx
 
 from app.config import get_settings
+from app.ttl_cache import TtlCache
 
 SIGNED_URL_TTL_SECONDS = 300
+STORAGE_HEALTH_TTL_SECONDS = 20.0
 
 
 class StorageError(Exception):
@@ -191,11 +193,17 @@ class SupabaseStorage:
 
 
 _STORAGE_OVERRIDE: StorageBackend | None = None
+_STORAGE_HEALTH_CACHE: TtlCache[str] = TtlCache()
 
 
 def set_storage_override(backend: StorageBackend | None) -> None:
     global _STORAGE_OVERRIDE
     _STORAGE_OVERRIDE = backend
+    _STORAGE_HEALTH_CACHE.clear()
+
+
+def clear_storage_health_cache() -> None:
+    _STORAGE_HEALTH_CACHE.clear()
 
 
 def get_storage() -> StorageBackend:
@@ -204,16 +212,25 @@ def get_storage() -> StorageBackend:
     return SupabaseStorage()
 
 
-def ping_storage() -> str:
+def _ping_storage_uncached() -> str:
     settings = get_settings()
-    if _STORAGE_OVERRIDE is not None:
-        return "ok" if _STORAGE_OVERRIDE.ping() else "error"
     if not settings.supabase_url.strip() or not settings.supabase_service_role_key.strip():
         return "not_configured"
     try:
         return "ok" if SupabaseStorage().ping() else "error"
     except StorageError:
         return "error"
+
+
+def ping_storage() -> str:
+    if _STORAGE_OVERRIDE is not None:
+        return "ok" if _STORAGE_OVERRIDE.ping() else "error"
+    cached = _STORAGE_HEALTH_CACHE.get()
+    if cached is not None:
+        return cached
+    result = _ping_storage_uncached()
+    _STORAGE_HEALTH_CACHE.set(result, STORAGE_HEALTH_TTL_SECONDS)
+    return result
 
 
 def object_path_from_storage_path(storage_path: str) -> str:

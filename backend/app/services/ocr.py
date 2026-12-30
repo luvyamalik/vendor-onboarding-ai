@@ -13,10 +13,13 @@ from PIL import Image
 
 from app.config import get_settings
 from app.services.image_prep import rotate_image, to_ocr_image
+from app.ttl_cache import TtlCache
 
 LOW_CONFIDENCE = 0.75
 MIN_PSM_CHARS = 40
 ROTATIONS = (0, 90, 180, 270)
+TESSERACT_FAILURE_TTL_SECONDS = 20.0
+_TESSERACT_AVAILABILITY_CACHE: TtlCache[tuple[bool, bool]] = TtlCache()
 
 
 class OcrError(Exception):
@@ -42,7 +45,11 @@ def configure_tesseract() -> str:
     return cmd
 
 
-def tesseract_available() -> tuple[bool, bool]:
+def clear_tesseract_availability_cache() -> None:
+    _TESSERACT_AVAILABILITY_CACHE.clear()
+
+
+def _detect_tesseract_available() -> tuple[bool, bool]:
     cmd = configure_tesseract()
     if not cmd:
         return False, False
@@ -64,6 +71,17 @@ def tesseract_available() -> tuple[bool, bool]:
         return True, False
     listed = {line.strip() for line in (langs.stdout or "").splitlines() if line.strip()}
     return True, "eng" in listed
+
+
+def tesseract_available() -> tuple[bool, bool]:
+    cached = _TESSERACT_AVAILABILITY_CACHE.get()
+    if cached is not None:
+        return cached
+    result = _detect_tesseract_available()
+    binary_ok, eng_ok = result
+    ttl = None if binary_ok and eng_ok else TESSERACT_FAILURE_TTL_SECONDS
+    _TESSERACT_AVAILABILITY_CACHE.set(result, ttl)
+    return result
 
 
 def ping_tesseract() -> str:

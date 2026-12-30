@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 
 from app.db import DatabaseUnavailable, ping_database
 from app.services.jobs import worker_health_payload
-from app.services.ocr import ping_tesseract, ping_tesseract_eng
+from app.services.ocr import tesseract_available
 from app.services.storage import ping_storage
 
 router = APIRouter(tags=["health"])
@@ -20,8 +20,9 @@ router = APIRouter(tags=["health"])
 def health() -> JSONResponse:
     database_ok = ping_database()
     storage_status = ping_storage()
-    tesseract_status = ping_tesseract()
-    tesseract_eng_status = ping_tesseract_eng()
+    binary_ok, eng_ok = tesseract_available()
+    tesseract_status = "ok" if binary_ok and eng_ok else "error"
+    tesseract_eng_status = "ok" if eng_ok else "error"
     healthy = (
         database_ok
         and storage_status == "ok"
