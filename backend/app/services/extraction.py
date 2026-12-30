@@ -534,6 +534,11 @@ def _extract_pages(content: bytes, signature: str, deadline: float) -> list[Page
                     non_whitespace_count(text) >= 80 and has_identifier_or_heading(later_text)
                 )
                 if sufficient:
+                    logger.info(
+                        "pdf_native_text_skip page=%s char_count=%s",
+                        index + 1,
+                        non_whitespace_count(text),
+                    )
                     pages.append(
                         PageEvidence(
                             page_number=index + 1,
@@ -554,7 +559,11 @@ def _extract_pages(content: bytes, signature: str, deadline: float) -> list[Page
                     require_remaining_time(deadline)
                     rendered = render_page(content, index)
                     require_remaining_time(deadline)
-                    ocr = ocr_image(_png_from_image(rendered))
+                    ocr = ocr_image(
+                        _png_from_image(rendered),
+                        file_type="pdf",
+                        page_number=index + 1,
+                    )
                     pages.append(
                         PageEvidence(
                             page_number=index + 1,
@@ -589,7 +598,7 @@ def _extract_pages(content: bytes, signature: str, deadline: float) -> list[Page
     if not binary_ok or not eng_ok:
         raise ExtractionError("TESSERACT_MISSING", "Tesseract or English language data is missing.")
     require_remaining_time(deadline)
-    ocr = ocr_image(content)
+    ocr = ocr_image(content, file_type=signature, page_number=1)
     vision = image_to_jpeg_bytes(to_vision_image(content))
     pages.append(
         PageEvidence(

@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,8 +14,11 @@ import pytesseract
 from PIL import Image
 
 from app.config import get_settings
+from app.logging_setup import redact_text
 from app.services.image_prep import rotate_image, to_ocr_image
 from app.ttl_cache import TtlCache
+
+logger = logging.getLogger("app.ocr")
 
 LOW_CONFIDENCE = 0.75
 MIN_PSM_CHARS = 40
@@ -76,11 +81,22 @@ def _detect_tesseract_available() -> tuple[bool, bool]:
 def tesseract_available() -> tuple[bool, bool]:
     cached = _TESSERACT_AVAILABILITY_CACHE.get()
     if cached is not None:
+        binary_ok, eng_ok = cached
+        logger.info(
+            "tesseract_available binary_ok=%s eng_ok=%s cached=true",
+            binary_ok,
+            eng_ok,
+        )
         return cached
     result = _detect_tesseract_available()
     binary_ok, eng_ok = result
     ttl = None if binary_ok and eng_ok else TESSERACT_FAILURE_TTL_SECONDS
     _TESSERACT_AVAILABILITY_CACHE.set(result, ttl)
+    logger.info(
+        "tesseract_available binary_ok=%s eng_ok=%s cached=false",
+        binary_ok,
+        eng_ok,
+    )
     return result
 
 
@@ -141,7 +157,12 @@ def _ocr_once(image: Image.Image, psm: int) -> tuple[str, float, int]:
     return cleaned, mean, chars
 
 
-def ocr_image(content: bytes) -> OcrResult:
+def ocr_image(
+    content: bytes,
+    *,
+    file_type: str = "image",
+    page_number: int = 1,
+) -> OcrResult:
     image = to_ocr_image(content)
     attempts = 0
     best: OcrResult | None = None
@@ -154,10 +175,34 @@ def ocr_image(content: bytes) -> OcrResult:
     def run(rotation: int, psm: int) -> OcrResult | None:
         nonlocal attempts
         attempts += 1
+        logger.info(
+            "ocr_start file_type=%s page=%s attempt=%s",
+            file_type,
+            page_number,
+            attempts,
+        )
+        started = time.perf_counter()
         try:
             text, mean, chars = _ocr_once(rotate_image(image, rotation), psm)
-        except OcrError:
+        except OcrError as exc:
+            logger.info(
+                "ocr_failure file_type=%s page=%s attempt=%s error_type=%s error=%s",
+                file_type,
+                page_number,
+                attempts,
+                type(exc).__name__,
+                redact_text(str(exc)),
+            )
             return None
+        duration_ms = int((time.perf_counter() - started) * 1000)
+        logger.info(
+            "ocr_success file_type=%s page=%s attempt=%s duration_ms=%s char_count=%s",
+            file_type,
+            page_number,
+            attempts,
+            duration_ms,
+            chars,
+        )
         result = OcrResult(
             text=text,
             mean_confidence=mean,
@@ -193,6 +238,14 @@ def ocr_image(content: bytes) -> OcrResult:
             return rotated
 
     if best is None:
+        logger.info(
+            "ocr_failure file_type=%s page=%s attempt=%s error_type=%s error=%s",
+            file_type,
+            page_number,
+            attempts,
+            "OcrError",
+            "OCR produced no result.",
+        )
         raise OcrError("OCR produced no result.")
     status = "failed" if best.char_count == 0 else ("low_confidence" if best.mean_confidence < 0.45 else "success")
     return OcrResult(
