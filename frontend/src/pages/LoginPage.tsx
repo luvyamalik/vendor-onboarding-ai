@@ -50,7 +50,19 @@ export function LoginPage() {
             Vendors submit documents and track verification. Compliance officers review evidence and issue decisions.
           </p>
 
-          <form className="mt-6 space-y-4" onSubmit={onSubmit}>
+          <div className="mt-6 mb-5">
+  <Link
+    to="/"
+    className="flex w-full min-h-[60px] items-center justify-center rounded-xl bg-primary px-6 py-4 text-lg font-bold text-white shadow-md hover:opacity-90 transition"
+  >
+    Try Live Demo →
+  </Link>
+  <p className="mt-2 text-center text-xs text-on-surface-variant">
+    Explore both vendor and admin portals in one guest session.
+  </p>
+</div>
+
+<form className="mt-6 space-y-4" onSubmit={onSubmit}>
             <Field
               label="Work email"
               name="email"
@@ -99,13 +111,6 @@ export function LoginPage() {
 
           <p className="mt-6 border-t border-outline-variant pt-4 text-[13px] text-on-surface-variant">
             Use the credentials issued for your vendor or compliance account.
-          </p>
-          <p className="mt-3 text-[13px] text-on-surface-variant">
-            Reviewers can{' '}
-            <Link className="font-medium text-primary" to="/">
-              open the public demo
-            </Link>
-            . Admin and seeded vendor accounts still sign in here.
           </p>
         </section>
       </main>

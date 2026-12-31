@@ -21,7 +21,7 @@ Vendor and admin portals implemented with Vite, React, TypeScript, React Router,
 - `/admin/vendors`
 - `/admin/profile`
 
-Admin login uses the same `/login` page. Admin accounts are routed to `/admin/dashboard`. Vendor accounts cannot open admin pages. Guest reviewer sessions stay vendor-only and show a sample-documents notice.
+Admin login uses the same `/login` page. Admin accounts are routed to `/admin/dashboard`. Seeded vendor accounts cannot open admin pages. Guest reviewer sessions can switch between the vendor portal and a scoped admin portal. Admin actions for those sessions are limited to submissions created in the same guest session.
 
 ## Setup
 

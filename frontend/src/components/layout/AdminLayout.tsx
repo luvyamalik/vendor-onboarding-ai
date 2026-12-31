@@ -1,6 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
+import {
+  DEMO_REVIEWER_ADMIN_MESSAGE,
+  guestLogoutStartsNewSession,
+  isGuestUser,
+} from '../../auth/guestSession'
 import { initialsFromEmail } from '../../lib/format'
 import { listAdminSubmissions } from '../../services/admin'
 import { CountBadge } from '../ui/Badge'
@@ -14,6 +19,7 @@ import {
   SettingsIcon,
 } from '../icons'
 import { Button } from '../ui/Button'
+import { PortalSwitch } from './PortalSwitch'
 
 const NAV = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: GridIcon },
@@ -32,10 +38,22 @@ function pageTitle(pathname: string): string {
 }
 
 export function AdminLayout() {
-  const { user, logout } = useAuth()
+  const { user, logout, restartGuestSession } = useAuth()
+  const navigate = useNavigate()
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const [reviewCount, setReviewCount] = useState(0)
+  const guest = isGuestUser(user)
+
+  async function onSignOut() {
+    if (guestLogoutStartsNewSession(user)) {
+      await restartGuestSession()
+      navigate('/vendor/submit', { replace: true })
+      return
+    }
+    await logout()
+    navigate('/login', { replace: true })
+  }
 
   useEffect(() => {
     listAdminSubmissions({ page: 1, pageSize: 1, needsHumanReview: true, status: 'pending' })
@@ -73,8 +91,13 @@ export function AdminLayout() {
     <div className="min-h-screen bg-surface-low">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-outline-variant bg-surface-lowest lg:flex">
         <Brand />
+        {guest ? (
+          <div className="border-b border-outline-variant px-3 py-3">
+            <PortalSwitch current="admin" />
+          </div>
+        ) : null}
         {nav}
-        <SidebarFooter onSignOut={() => void logout()} />
+        <SidebarFooter guest={guest} onSignOut={() => void onSignOut()} />
       </aside>
 
       {open ? (
@@ -83,13 +106,13 @@ export function AdminLayout() {
           <aside className="relative flex h-full w-60 flex-col bg-surface-lowest">
             <Brand />
             {nav}
-            <SidebarFooter onSignOut={() => void logout()} />
+            <SidebarFooter guest={guest} onSignOut={() => void onSignOut()} />
           </aside>
         </div>
       ) : null}
 
       <div className="lg:pl-60">
-        <header className="flex h-16 items-center justify-between gap-3 border-b border-outline-variant bg-surface-lowest px-4 lg:px-8">
+        <header className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-outline-variant bg-surface-lowest px-4 py-2 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -98,23 +121,30 @@ export function AdminLayout() {
             >
               Menu
             </button>
-            <p className="hidden text-[13px] text-secondary sm:block">Admin Portal</p>
-            <span className="hidden text-outline sm:inline">/</span>
+            {guest ? null : (
+              <>
+                <p className="hidden text-[13px] text-secondary sm:block">Admin Portal</p>
+                <span className="hidden text-outline sm:inline">/</span>
+              </>
+            )}
             <p className="truncate font-heading text-[16px] text-on-surface">{pageTitle(location.pathname)}</p>
           </div>
-          <div className="flex items-center gap-3">
-            <NavLink to="/admin/queue" className="hidden sm:block">
-              <Button type="button" className="h-9 px-3 text-[13px]">
-                Open submission queue
-              </Button>
-            </NavLink>
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
+            {guest ? <PortalSwitch current="admin" /> : null}
+            {guest ? null : (
+              <NavLink to="/admin/queue" className="hidden sm:block">
+                <Button type="button" className="h-9 px-3 text-[13px]">
+                  Open submission queue
+                </Button>
+              </NavLink>
+            )}
             <span className="relative text-secondary">
               <BellIcon />
               {reviewCount > 0 ? <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-warning" /> : null}
             </span>
             <div className="hidden text-right sm:block">
               <p className="text-[13px] font-medium text-on-surface">{user?.email}</p>
-              <p className="text-[12px] text-secondary">Compliance officer</p>
+              <p className="text-[12px] text-secondary">{guest ? 'Demo reviewer' : 'Compliance officer'}</p>
             </div>
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-primary text-[12px] font-semibold text-on-primary">
               {initialsFromEmail(user?.email ?? 'AD')}
@@ -122,6 +152,11 @@ export function AdminLayout() {
           </div>
         </header>
         <main className="mx-auto min-w-0 max-w-6xl px-4 py-6 lg:px-8 lg:py-8">
+          {guest ? (
+            <p className="mb-4 rounded-[8px] border border-outline-variant bg-surface-lowest px-4 py-3 text-[13px] text-on-surface">
+              {DEMO_REVIEWER_ADMIN_MESSAGE}
+            </p>
+          ) : null}
           <Outlet />
         </main>
       </div>
@@ -141,12 +176,12 @@ function Brand() {
   )
 }
 
-function SidebarFooter({ onSignOut }: { onSignOut: () => void }) {
+function SidebarFooter({ guest, onSignOut }: { guest: boolean; onSignOut: () => void }) {
   return (
     <div className="border-t border-outline-variant p-4">
       <button type="button" className="inline-flex items-center gap-2 text-[13px] font-medium text-secondary hover:text-on-surface" onClick={onSignOut}>
         <LogoutIcon />
-        Logout
+        {guest ? 'Start new demo session' : 'Logout'}
       </button>
     </div>
   )

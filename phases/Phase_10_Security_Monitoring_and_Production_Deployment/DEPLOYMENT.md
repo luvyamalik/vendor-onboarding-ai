@@ -92,7 +92,7 @@ After both services are live:
 6. One digital PDF packet and one image/scanned packet reach a terminal decision
 7. Admin can open a signed document preview
 8. Vendor A cannot fetch vendor B's document URL
-9. A guest session cannot call admin APIs
+9. A guest session can review only its own demo submissions and cannot open seeded or other vendors' admin records
 10. CORS allows only the configured frontend origin
 
 Do not run these smoke tests against the development database. Do not start an unrestricted worker on the shared development queue.

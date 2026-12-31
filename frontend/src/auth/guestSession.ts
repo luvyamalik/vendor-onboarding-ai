@@ -19,6 +19,14 @@ export function isGuestUser(user: SessionUser | null | undefined): boolean {
   return Boolean(user && user.role === 'vendor' && isGuestEmail(user.email))
 }
 
+export function canAccessAdminPortal(user: SessionUser | null | undefined): boolean {
+  return Boolean(user && (user.role === 'admin' || isGuestUser(user)))
+}
+
+export function canAccessVendorPortal(user: SessionUser | null | undefined): boolean {
+  return Boolean(user && user.role === 'vendor')
+}
+
 export function homePathForUser(user: SessionUser): string {
   if (user.role === 'admin') {
     return '/admin/dashboard'
@@ -48,3 +56,6 @@ export function guestLogoutStartsNewSession(user: SessionUser | null): boolean {
 
 export const DEMO_SAMPLE_DOCUMENTS_MESSAGE =
   'This is a public reviewer demo. Upload sample documents only. Do not submit real identity, tax, or bank records.'
+
+export const DEMO_REVIEWER_ADMIN_MESSAGE =
+  'Reviewer admin access is limited to submissions created in this guest session. Production vendor records and unrestricted administrative operations stay hidden.'

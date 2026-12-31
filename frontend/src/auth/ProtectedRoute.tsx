@@ -1,5 +1,6 @@
 import { Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from './AuthContext'
+import { canAccessAdminPortal } from './guestSession'
 
 export function ProtectedRoute() {
   const { user, loading } = useAuth()
@@ -44,7 +45,7 @@ export function AdminRoute() {
     return <Navigate to="/login" replace />
   }
 
-  if (user.role !== 'admin') {
+  if (!canAccessAdminPortal(user)) {
     return (
       <div className="p-8">
         <p className="text-[16px] font-medium">Admin access is required.</p>

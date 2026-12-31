@@ -6,11 +6,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
-from app.deps import AuthUser, require_admin
+from app.deps import AuthUser, require_admin_access
 from app.rate_limit import admin_review_rate_limit, limiter, signed_url_rate_limit
 from app.schemas.review import RevealRequest, ReviewRequest
 from app.services.admin import (
     AdminError,
+    assert_admin_submission_scope,
     get_admin_submission,
     get_dashboard,
     list_admin_audit,
@@ -34,7 +35,7 @@ def _raise_admin(exc: AdminError) -> None:
 
 
 @router.get("/dashboard")
-def admin_dashboard(user: AuthUser = Depends(require_admin)) -> dict:
+def admin_dashboard(user: AuthUser = Depends(require_admin_access)) -> dict:
     try:
         return get_dashboard(user)
     except AdminError as exc:
@@ -50,7 +51,7 @@ def admin_submissions(
     search: str | None = Query(default=None),
     needs_human_review: bool | None = Query(default=None),
     sort: str = Query(default="newest"),
-    user: AuthUser = Depends(require_admin),
+    user: AuthUser = Depends(require_admin_access),
 ) -> dict:
     try:
         return list_admin_submissions(
@@ -68,7 +69,7 @@ def admin_submissions(
 
 
 @router.get("/submissions/{submission_id}")
-def admin_submission_detail(submission_id: UUID, user: AuthUser = Depends(require_admin)) -> dict:
+def admin_submission_detail(submission_id: UUID, user: AuthUser = Depends(require_admin_access)) -> dict:
     try:
         return get_admin_submission(user, submission_id)
     except AdminError as exc:
@@ -81,7 +82,7 @@ def admin_submission_audit(
     submission_id: UUID,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=50),
-    user: AuthUser = Depends(require_admin),
+    user: AuthUser = Depends(require_admin_access),
 ) -> dict:
     try:
         return list_submission_audit(user, submission_id, page=page, page_size=page_size)
@@ -97,7 +98,7 @@ def admin_review(
     body: ReviewRequest,
     request: Request,
     response: Response,
-    user: AuthUser = Depends(require_admin),
+    user: AuthUser = Depends(require_admin_access),
 ) -> dict:
     try:
         return review_submission(user, submission_id, body.action, body.note)
@@ -113,7 +114,7 @@ def admin_reveal(
     body: RevealRequest,
     request: Request,
     response: Response,
-    user: AuthUser = Depends(require_admin),
+    user: AuthUser = Depends(require_admin_access),
 ) -> dict:
     try:
         return reveal_sensitive_fields(user, submission_id, body.reason, list(body.fields))
@@ -128,7 +129,7 @@ def admin_audit(
     page_size: int = Query(default=20, ge=1, le=50),
     event_type: str | None = Query(default=None),
     search: str | None = Query(default=None),
-    user: AuthUser = Depends(require_admin),
+    user: AuthUser = Depends(require_admin_access),
 ) -> dict:
     try:
         return list_admin_audit(user, page=page, page_size=page_size, event_type=event_type, search=search)
@@ -142,7 +143,7 @@ def admin_vendors(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=50),
     search: str | None = Query(default=None),
-    user: AuthUser = Depends(require_admin),
+    user: AuthUser = Depends(require_admin_access),
 ) -> dict:
     try:
         return list_admin_vendors(user, page=page, page_size=page_size, search=search)
@@ -157,7 +158,7 @@ def admin_document_url(
     document_id: UUID,
     request: Request,
     response: Response,
-    user: AuthUser = Depends(require_admin),
+    user: AuthUser = Depends(require_admin_access),
 ) -> dict:
     try:
         return signed_document_url(user, document_id, admin=True)
@@ -174,10 +175,14 @@ def admin_reprocess(
     submission_id: UUID,
     request: Request,
     response: Response,
-    user: AuthUser = Depends(require_admin),
+    user: AuthUser = Depends(require_admin_access),
 ) -> dict:
     try:
+        assert_admin_submission_scope(user, submission_id)
         return reprocess_submission(submission_id, user.id)
+    except AdminError as exc:
+        _raise_admin(exc)
+        raise
     except ReprocessError as exc:
         raise HTTPException(
             status_code=exc.status_code,

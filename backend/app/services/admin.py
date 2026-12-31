@@ -13,6 +13,7 @@ from psycopg.types.json import Jsonb
 
 from app.db import DatabaseUnavailable, get_connection
 from app.deps import AuthUser
+from app.guest import is_demo_reviewer
 from app.services.audit import hash_identifier, mask_account, mask_identifier, write_audit_event
 from app.services.jobs import job_timeout_seconds
 from app.validation.persistence import (
@@ -143,9 +144,40 @@ def _mask_form(payload: dict[str, Any]) -> dict[str, Any]:
     return form
 
 
+def _is_demo_reviewer(user: AuthUser) -> bool:
+    return is_demo_reviewer(user.email, user.role, user.vendor_id)
+
+
 def _require_admin(user: AuthUser) -> None:
-    if user.role != "admin":
-        raise AdminError(403, "FORBIDDEN", "Admin access is required.")
+    if user.role == "admin" or _is_demo_reviewer(user):
+        return
+    raise AdminError(403, "FORBIDDEN", "Admin access is required.")
+
+
+def _demo_vendor_id(user: AuthUser) -> UUID | None:
+    if _is_demo_reviewer(user):
+        return user.vendor_id
+    return None
+
+
+def _assert_submission_scope(user: AuthUser, vendor_id: UUID) -> None:
+    scoped = _demo_vendor_id(user)
+    if scoped is not None and scoped != vendor_id:
+        raise AdminError(403, "FORBIDDEN", "This submission is outside the reviewer demo scope.")
+
+
+def assert_admin_submission_scope(user: AuthUser, submission_id: UUID) -> None:
+    _require_admin(user)
+    try:
+        with get_connection() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute("SELECT vendor_id FROM submissions WHERE id = %s", (submission_id,))
+                row = cur.fetchone()
+    except DatabaseUnavailable as exc:
+        raise AdminError(503, "SERVICE_UNAVAILABLE", "Database is unavailable.") from exc
+    if row is None:
+        raise AdminError(404, "NOT_FOUND", "Submission was not found.")
+    _assert_submission_scope(user, row["vendor_id"])
 
 
 def _page_bounds(page: int, page_size: int) -> tuple[int, int, int]:
@@ -365,6 +397,10 @@ def list_admin_submissions(
     page, page_size, offset = _page_bounds(page, page_size)
     clauses = ["TRUE"]
     params: list[Any] = []
+    scoped_vendor_id = _demo_vendor_id(user)
+    if scoped_vendor_id is not None:
+        clauses.append("vendor_id = %s")
+        params.append(scoped_vendor_id)
     if status:
         if status == "processing":
             clauses.append("status IN ('uploading', 'queued', 'processing')")
@@ -412,7 +448,18 @@ def list_admin_submissions(
                     [*params, page_size, offset],
                 )
                 items = [_queue_item(row) for row in cur.fetchall()]
-                cur.execute("SELECT count(*) AS n FROM submissions WHERE needs_human_review = true AND status = 'pending'")
+                if scoped_vendor_id is None:
+                    cur.execute(
+                        "SELECT count(*) AS n FROM submissions WHERE needs_human_review = true AND status = 'pending'"
+                    )
+                else:
+                    cur.execute(
+                        """
+                        SELECT count(*) AS n FROM submissions
+                        WHERE needs_human_review = true AND status = 'pending' AND vendor_id = %s
+                        """,
+                        (scoped_vendor_id,),
+                    )
                 review_count = int(cur.fetchone()["n"])
     except DatabaseUnavailable as exc:
         raise AdminError(503, "SERVICE_UNAVAILABLE", "Database is unavailable.") from exc
@@ -434,6 +481,7 @@ def get_admin_submission(user: AuthUser, submission_id: UUID) -> dict[str, Any]:
                 row = cur.fetchone()
                 if row is None:
                     raise AdminError(404, "NOT_FOUND", "Submission was not found.")
+                _assert_submission_scope(user, row["vendor_id"])
                 attempt = int(row["current_attempt"])
                 documents = _load_documents(cur, row["id"], attempt)
                 checks = _load_checks(cur, row["id"], attempt)
@@ -524,6 +572,7 @@ def list_submission_audit(
                 submission = cur.fetchone()
                 if submission is None:
                     raise AdminError(404, "NOT_FOUND", "Submission was not found.")
+                _assert_submission_scope(user, submission["vendor_id"])
                 cur.execute(
                     "SELECT count(*) AS n FROM audit_events WHERE submission_id = %s",
                     (submission_id,),
@@ -557,6 +606,10 @@ def list_admin_audit(
     page, page_size, offset = _page_bounds(page, page_size)
     clauses = ["TRUE"]
     params: list[Any] = []
+    scoped_vendor_id = _demo_vendor_id(user)
+    if scoped_vendor_id is not None:
+        clauses.append("vendor_id = %s")
+        params.append(scoped_vendor_id)
     if event_type:
         clauses.append("event_type = %s")
         params.append(event_type)
@@ -629,6 +682,7 @@ def reveal_sensitive_fields(user: AuthUser, submission_id: UUID, reason: str, fi
                 row = cur.fetchone()
                 if row is None:
                     raise AdminError(404, "NOT_FOUND", "Submission was not found.")
+                _assert_submission_scope(user, row["vendor_id"])
                 revealed: dict[str, str] = {}
                 if "account_number" in requested:
                     revealed["account_number"] = row["submitted_account_number"]
@@ -673,6 +727,7 @@ def review_submission(user: AuthUser, submission_id: UUID, action: str, note: st
                 submission = cur.fetchone()
                 if submission is None:
                     raise AdminError(404, "NOT_FOUND", "Submission was not found.")
+                _assert_submission_scope(user, submission["vendor_id"])
                 cur.execute("SELECT id FROM vendors WHERE id = %s FOR UPDATE", (submission["vendor_id"],))
                 if submission["status"] not in REVIEWABLE_STATUSES:
                     raise AdminError(
@@ -844,6 +899,7 @@ def _reject_duplicate_race(user: AuthUser, submission_id: UUID, note: str) -> di
             submission = cur.fetchone()
             if submission is None:
                 raise AdminError(404, "NOT_FOUND", "Submission was not found.")
+            _assert_submission_scope(user, submission["vendor_id"])
             cur.execute("SELECT id FROM vendors WHERE id = %s FOR UPDATE", (submission["vendor_id"],))
             _write_admin_decision(
                 cur,
@@ -867,6 +923,10 @@ def list_admin_vendors(user: AuthUser, *, page: int = 1, page_size: int = 20, se
     page, page_size, offset = _page_bounds(page, page_size)
     clauses = ["TRUE"]
     params: list[Any] = []
+    scoped_vendor_id = _demo_vendor_id(user)
+    if scoped_vendor_id is not None:
+        clauses.append("v.id = %s")
+        params.append(scoped_vendor_id)
     if search and search.strip():
         term = f"%{search.strip()}%"
         clauses.append("(vm.legal_name ILIKE %s OR vm.pan ILIKE %s OR v.id::text ILIKE %s)")
@@ -924,55 +984,92 @@ def list_admin_vendors(user: AuthUser, *, page: int = 1, page_size: int = 20, se
 
 def get_dashboard(user: AuthUser) -> dict[str, Any]:
     _require_admin(user)
+    scoped_vendor_id = _demo_vendor_id(user)
+    vendor_filter = " AND id = %s" if scoped_vendor_id is not None else ""
+    submission_filter = " AND vendor_id = %s" if scoped_vendor_id is not None else ""
+    scope_params: tuple[Any, ...] = (scoped_vendor_id,) if scoped_vendor_id is not None else ()
     try:
         with get_connection() as conn:
             with conn.cursor(row_factory=dict_row) as cur:
-                cur.execute("SELECT count(*) AS n FROM vendors")
+                cur.execute(f"SELECT count(*) AS n FROM vendors WHERE TRUE{vendor_filter}", scope_params)
                 total_vendors = int(cur.fetchone()["n"])
-                cur.execute("SELECT count(*) AS n FROM vendors WHERE created_at >= date_trunc('month', now())")
+                cur.execute(
+                    f"SELECT count(*) AS n FROM vendors WHERE created_at >= date_trunc('month', now()){vendor_filter}",
+                    scope_params,
+                )
                 vendors_this_month = int(cur.fetchone()["n"])
-                cur.execute("SELECT count(*) AS n FROM submissions")
+                cur.execute(f"SELECT count(*) AS n FROM submissions WHERE TRUE{submission_filter}", scope_params)
                 total_submissions = int(cur.fetchone()["n"])
-                cur.execute("SELECT count(*) AS n FROM submissions WHERE status = 'approved'")
+                cur.execute(
+                    f"SELECT count(*) AS n FROM submissions WHERE status = 'approved'{submission_filter}",
+                    scope_params,
+                )
                 approved = int(cur.fetchone()["n"])
-                cur.execute("SELECT count(*) AS n FROM submissions WHERE status = 'rejected'")
+                cur.execute(
+                    f"SELECT count(*) AS n FROM submissions WHERE status = 'rejected'{submission_filter}",
+                    scope_params,
+                )
                 rejected = int(cur.fetchone()["n"])
                 cur.execute(
-                    "SELECT count(*) AS n FROM submissions WHERE needs_human_review = true AND status = 'pending'"
+                    f"""
+                    SELECT count(*) AS n FROM submissions
+                    WHERE needs_human_review = true AND status = 'pending'{submission_filter}
+                    """,
+                    scope_params,
                 )
                 pending_reviews = int(cur.fetchone()["n"])
                 cur.execute(
-                    "SELECT count(*) AS n FROM submissions WHERE status IN ('queued', 'processing', 'uploading', 'failed')"
+                    f"""
+                    SELECT count(*) AS n FROM submissions
+                    WHERE status IN ('queued', 'processing', 'uploading', 'failed'){submission_filter}
+                    """,
+                    scope_params,
                 )
                 processing_failed = int(cur.fetchone()["n"])
-                cur.execute("SELECT count(*) AS n FROM submissions WHERE status = 'failed'")
-                failed = int(cur.fetchone()["n"])
                 cur.execute(
-                    """
-                    SELECT count(*) AS n
-                    FROM extraction_runs
-                    WHERE status = 'failed'
-                    """
+                    f"SELECT count(*) AS n FROM submissions WHERE status = 'failed'{submission_filter}",
+                    scope_params,
                 )
+                failed = int(cur.fetchone()["n"])
+                if scoped_vendor_id is None:
+                    cur.execute(
+                        """
+                        SELECT count(*) AS n
+                        FROM extraction_runs
+                        WHERE status = 'failed'
+                        """
+                    )
+                else:
+                    cur.execute(
+                        """
+                        SELECT count(*) AS n
+                        FROM extraction_runs er
+                        JOIN submissions s ON s.id = er.submission_id
+                        WHERE er.status = 'failed' AND s.vendor_id = %s
+                        """,
+                        (scoped_vendor_id,),
+                    )
                 failed_ocr = int(cur.fetchone()["n"])
                 cur.execute(
-                    """
+                    f"""
                     SELECT submitted_at::date AS day, count(*) AS n
                     FROM submissions
-                    WHERE submitted_at >= (now() - interval '6 days')::date
+                    WHERE submitted_at >= (now() - interval '6 days')::date{submission_filter}
                     GROUP BY submitted_at::date
                     ORDER BY day
-                    """
+                    """,
+                    scope_params,
                 )
                 volume_rows = {row["day"]: int(row["n"]) for row in cur.fetchall()}
                 cur.execute(
-                    """
+                    f"""
                     SELECT s.id, s.submitted_legal_name, s.version, s.explanation, s.submitted_at
                     FROM submissions s
-                    WHERE s.needs_human_review = true AND s.status = 'pending'
+                    WHERE s.needs_human_review = true AND s.status = 'pending'{submission_filter.replace('vendor_id', 's.vendor_id')}
                     ORDER BY s.submitted_at DESC
                     LIMIT 8
-                    """
+                    """,
+                    scope_params,
                 )
                 pending_items = [
                     {
@@ -986,13 +1083,14 @@ def get_dashboard(user: AuthUser) -> dict[str, Any]:
                     for row in cur.fetchall()
                 ]
                 cur.execute(
-                    """
+                    f"""
                     SELECT id, submitted_legal_name, status, processing_error, processing_stage, submitted_at, decided_at
                     FROM submissions
-                    WHERE status IN ('failed', 'approved', 'pending', 'rejected')
+                    WHERE status IN ('failed', 'approved', 'pending', 'rejected'){submission_filter}
                     ORDER BY COALESCE(decided_at, submitted_at) DESC
                     LIMIT 8
-                    """
+                    """,
+                    scope_params,
                 )
                 alerts = []
                 for row in cur.fetchall():
@@ -1028,10 +1126,11 @@ def get_dashboard(user: AuthUser) -> dict[str, Any]:
                             }
                         )
                 cur.execute(
-                    """
+                    f"""
                     SELECT count(*) AS n FROM submissions
-                    WHERE status IN ('queued', 'processing', 'pending')
-                    """
+                    WHERE status IN ('queued', 'processing', 'pending'){submission_filter}
+                    """,
+                    scope_params,
                 )
                 queue_count = int(cur.fetchone()["n"])
     except DatabaseUnavailable as exc:

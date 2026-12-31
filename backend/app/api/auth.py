@@ -101,7 +101,7 @@ def login(request: Request, body: LoginRequest, response: Response) -> LoginResp
 @router.post("/demo-session", response_model=LoginResponse)
 @limiter.limit(demo_session_rate_limit)
 def demo_session(request: Request, response: Response) -> LoginResponse:
-    """Create a unique guest vendor session. Never issues an admin token."""
+    """Create a unique guest vendor session. Never issues a seeded admin token."""
     try:
         jwt_secret()
     except AuthConfigurationError:

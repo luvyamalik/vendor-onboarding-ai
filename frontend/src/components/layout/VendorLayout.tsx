@@ -11,6 +11,7 @@ import { initialsFromEmail } from '../../lib/format'
 import { getCurrentSubmission } from '../../services/submissions'
 import { CountBadge } from '../ui/Badge'
 import { LogoMark } from '../icons'
+import { PortalSwitch } from './PortalSwitch'
 
 const NAV = [
   { to: '/vendor/submit', label: 'Document submission' },
@@ -75,6 +76,11 @@ export function VendorLayout() {
     <div className="min-h-screen bg-surface-low">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col border-r border-outline-variant bg-surface-lowest lg:flex">
         <Brand />
+        {guest ? (
+          <div className="border-b border-outline-variant px-3 py-3">
+            <PortalSwitch current="vendor" />
+          </div>
+        ) : null}
         {nav}
         <SidebarFooter guest={guest} onSignOut={() => void onSignOut()} />
       </aside>
@@ -91,7 +97,7 @@ export function VendorLayout() {
       ) : null}
 
       <div className="lg:pl-60">
-        <header className="flex h-16 items-center justify-between border-b border-outline-variant bg-surface-lowest px-4 lg:px-8">
+        <header className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-outline-variant bg-surface-lowest px-4 py-2 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -105,10 +111,11 @@ export function VendorLayout() {
               <p className="truncate font-mono text-[12px] text-secondary">{user?.email}</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
+            {guest ? <PortalSwitch current="vendor" /> : null}
             <div className="hidden text-right sm:block">
               <p className="text-[13px] font-medium text-on-surface">{user?.email}</p>
-              <p className="text-[12px] text-secondary">Vendor</p>
+              <p className="text-[12px] text-secondary">{guest ? 'Demo reviewer' : 'Vendor'}</p>
             </div>
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-primary text-[12px] font-semibold text-on-primary">
               {initialsFromEmail(user?.email ?? 'VP')}

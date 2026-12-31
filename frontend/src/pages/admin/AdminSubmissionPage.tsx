@@ -325,7 +325,7 @@ export function AdminSubmissionPage() {
                 <textarea
                   id="review-note"
                   className="mt-2 min-h-24 w-full rounded-[6px] border border-outline-variant p-3 text-[14px] outline-none focus:border-primary"
-                  placeholder="Document findings, reason for keeping pending or rejecting..."
+                  placeholder="Document findings, correction request, or rejection reason..."
                   value={note}
                   onChange={(event) => setNote(event.target.value)}
                 />
@@ -335,7 +335,7 @@ export function AdminSubmissionPage() {
                     Approve
                   </Button>
                   <Button type="button" variant="secondary" disabled={busy || !note.trim()} onClick={() => void submitReview('pending')}>
-                    Keep Pending
+                    Request corrections
                   </Button>
                   <Button type="button" className="bg-error hover:bg-error" disabled={busy || !note.trim()} onClick={() => void submitReview('reject')}>
                     Reject submission

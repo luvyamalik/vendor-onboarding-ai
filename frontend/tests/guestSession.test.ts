@@ -4,7 +4,9 @@ import { dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
+  DEMO_REVIEWER_ADMIN_MESSAGE,
   DEMO_SAMPLE_DOCUMENTS_MESSAGE,
+  canAccessAdminPortal,
   guestLogoutStartsNewSession,
   homePathForUser,
   isGuestEmail,
@@ -32,6 +34,7 @@ describe('guest session helpers', () => {
       role: 'vendor' as const,
     }
     assert.equal(isGuestUser(guest), true)
+    assert.equal(canAccessAdminPortal(guest), true)
     assert.equal(homePathForUser(guest), '/vendor/submit')
     assert.equal(guestLogoutStartsNewSession(guest), true)
     assert.equal(loginRedirectPath(guest), null)
@@ -43,6 +46,8 @@ describe('guest session helpers', () => {
     assert.equal(loginRedirectPath({ email: 'vendor@demo.local', role: 'vendor' }), '/vendor/status')
     assert.equal(loginRedirectPath({ email: 'admin@demo.local', role: 'admin' }), '/admin/dashboard')
     assert.equal(guestLogoutStartsNewSession({ email: 'vendor@demo.local', role: 'vendor' }), false)
+    assert.equal(canAccessAdminPortal({ email: 'vendor@demo.local', role: 'vendor' }), false)
+    assert.equal(canAccessAdminPortal({ email: 'admin@demo.local', role: 'admin' }), true)
   })
 })
 
@@ -71,8 +76,23 @@ describe('guest session frontend wiring', () => {
     const layout = readSrc('components/layout/VendorLayout.tsx')
     assert.match(routes, /Navigate to="\/login"/)
     assert.match(routes, /Admin access is required/)
+    assert.match(routes, /canAccessAdminPortal/)
     assert.match(layout, /DEMO_SAMPLE_DOCUMENTS_MESSAGE/)
     assert.match(layout, /restartGuestSession/)
+    assert.match(layout, /PortalSwitch/)
     assert.equal(DEMO_SAMPLE_DOCUMENTS_MESSAGE.includes('sample documents only'), true)
+  })
+
+  it('lets guest reviewers switch into a scoped admin portal', () => {
+    const adminLayout = readSrc('components/layout/AdminLayout.tsx')
+    const switcher = readSrc('components/layout/PortalSwitch.tsx')
+    const review = readSrc('pages/admin/AdminSubmissionPage.tsx')
+    assert.match(adminLayout, /PortalSwitch/)
+    assert.match(adminLayout, /DEMO_REVIEWER_ADMIN_MESSAGE/)
+    assert.match(adminLayout, /restartGuestSession/)
+    assert.match(switcher, /Vendor portal/)
+    assert.match(switcher, /Admin portal/)
+    assert.match(review, /Request corrections/)
+    assert.equal(DEMO_REVIEWER_ADMIN_MESSAGE.includes('limited to submissions'), true)
   })
 })

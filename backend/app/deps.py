@@ -10,6 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
 
 from app.db import DatabaseUnavailable
+from app.guest import is_demo_reviewer
 from app.security import AuthConfigurationError, decode_access_token, fetch_user_by_id
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -93,6 +94,13 @@ def require_admin(user: AuthUser = Depends(get_current_user)) -> AuthUser:
     if user.role != "admin":
         raise _auth_error(403, "FORBIDDEN", "Admin access is required.")
     return user
+
+
+def require_admin_access(user: AuthUser = Depends(get_current_user)) -> AuthUser:
+    """Allow seeded admins and guest reviewer sessions. Scope is enforced in admin services."""
+    if user.role == "admin" or is_demo_reviewer(user.email, user.role, user.vendor_id):
+        return user
+    raise _auth_error(403, "FORBIDDEN", "Admin access is required.")
 
 
 def assert_vendor_owns(user: AuthUser, vendor_id: UUID) -> None:

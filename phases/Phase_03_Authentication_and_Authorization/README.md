@@ -10,7 +10,7 @@ Auth application code lives in the central `backend/` directory.
 
 - bcrypt password verification against the existing `users.password_hash` column
 - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
-- `POST /api/auth/demo-session` for unique public reviewer guest vendor sessions
+- `POST /api/auth/demo-session` for unique public reviewer guest vendor sessions that can also open scoped admin review
 - HS256 JWT access tokens with claims `sub`, `role`, `vendor_id`, `exp`, `iat`, and `jti`
 - 60-minute default expiry
 - Database revalidation of the current user and role on authenticated requests
@@ -66,7 +66,7 @@ Local `backend/.env` must contain a real `JWT_SECRET` before a normally started 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | POST | `/api/auth/login` | No | Email and password to JWT. Throttled. |
-| POST | `/api/auth/demo-session` | No | Creates a unique guest vendor and returns a vendor-only JWT. IP rate-limited. Never issues an admin token. |
+| POST | `/api/auth/demo-session` | No | Creates a unique guest vendor and returns a vendor JWT. IP rate-limited. Never issues a seeded admin token. The guest session can call scoped admin review APIs for its own submissions. |
 | POST | `/api/auth/logout` | Yes | Confirms logout. Client discards the token. |
 | GET | `/api/auth/me` | Yes | Current user from the database. |
 
@@ -134,7 +134,7 @@ Later routes should depend on:
 - `require_vendor_owner` — vendor role and matching `vendor_id`
 - `assert_vendor_owns(user, vendor_id)` — ownership check for a loaded record
 
-Role and `vendor_id` are loaded from the database, not trusted from token claims alone. A vendor token cannot satisfy the admin guard. A vendor cannot read another vendor's record by changing an ID.
+Role and `vendor_id` are loaded from the database, not trusted from token claims alone. A seeded vendor token cannot satisfy the admin guard. A guest reviewer vendor token can call scoped admin review APIs for its own submissions only. A vendor cannot read another vendor's record by changing an ID.
 
 ## Seeded demo login
 

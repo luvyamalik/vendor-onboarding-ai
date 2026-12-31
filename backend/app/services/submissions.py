@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 
 from app.db import DatabaseUnavailable, get_connection
 from app.deps import AuthUser, assert_vendor_owns
+from app.guest import is_demo_reviewer
 from app.services.audit import hash_identifier, mask_account, mask_identifier, write_audit_event
 from app.services.files import (
     DOC_TYPES,
@@ -660,7 +661,12 @@ def signed_document_url(user: AuthUser, document_id: UUID, *, admin: bool = Fals
     if row is None:
         raise IntakeError(404, "NOT_FOUND", "Document was not found.")
     if admin:
-        if user.role != "admin":
+        if user.role == "admin":
+            pass
+        elif is_demo_reviewer(user.email, user.role, user.vendor_id):
+            if user.vendor_id != row["vendor_id"]:
+                raise IntakeError(403, "FORBIDDEN", "This document is outside the reviewer demo scope.")
+        else:
             raise IntakeError(403, "FORBIDDEN", "Admin access is required.")
     else:
         if user.role != "vendor":

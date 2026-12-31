@@ -253,27 +253,141 @@ class GuestSessionTests(unittest.TestCase):
         self.assertEqual(own_document.status_code, 200)
         self.assertIn("url", own_document.json())
 
-    def test_guest_cannot_access_admin_apis(self) -> None:
+    def _mark_pending(self, submission_id: str, vendor_id: str) -> None:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE submissions
+                    SET status = 'pending',
+                        processing_stage = 'completed',
+                        decision = 'pending',
+                        decision_source = 'engine',
+                        needs_human_review = true,
+                        vendor_message = 'Please correct the following items and resubmit.',
+                        decided_at = now()
+                    WHERE id = %s
+                    """,
+                    (submission_id,),
+                )
+                cur.execute(
+                    "UPDATE vendors SET current_status = 'pending' WHERE id = %s",
+                    (vendor_id,),
+                )
+            conn.commit()
+
+    def test_guest_reviewer_admin_access_is_limited_to_own_demo_submission(self) -> None:
+        guest = self._create_guest()
+        other = self._create_guest()
+        token = guest["access_token"]
+        other_token = other["access_token"]
+        created = self._submit(token)
+        other_created = self._submit(other_token)
+        self.assertEqual(created.status_code, 202, created.text)
+        self.assertEqual(other_created.status_code, 202, other_created.text)
+        current = self.client.get("/api/vendor/submissions/current", headers=self._auth(token))
+        other_current = self.client.get("/api/vendor/submissions/current", headers=self._auth(other_token))
+        self.assertEqual(current.status_code, 200, current.text)
+        self.assertEqual(other_current.status_code, 200, other_current.text)
+        submission_id = current.json()["id"]
+        other_submission_id = other_current.json()["id"]
+        document_id = current.json()["documents"][0]["id"]
+        other_document_id = other_current.json()["documents"][0]["id"]
+
+        dashboard = self.client.get("/api/admin/dashboard", headers=self._auth(token))
+        queue = self.client.get("/api/admin/submissions", headers=self._auth(token))
+        detail = self.client.get(f"/api/admin/submissions/{submission_id}", headers=self._auth(token))
+        audit = self.client.get("/api/admin/audit", headers=self._auth(token))
+        vendors = self.client.get("/api/admin/vendors", headers=self._auth(token))
+        own_document = self.client.get(f"/api/admin/documents/{document_id}/url", headers=self._auth(token))
+        self.assertEqual(dashboard.status_code, 200, dashboard.text)
+        self.assertEqual(queue.status_code, 200, queue.text)
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertEqual(audit.status_code, 200, audit.text)
+        self.assertEqual(vendors.status_code, 200, vendors.text)
+        self.assertEqual(own_document.status_code, 200, own_document.text)
+        self.assertEqual(detail.json()["id"], submission_id)
+        self.assertTrue(all(item["vendor_id"] == guest["user"]["vendor_id"] for item in queue.json()["items"]))
+        self.assertTrue(all(item["vendor_id"] == guest["user"]["vendor_id"] for item in vendors.json()["items"]))
+        self.assertTrue(all(item["vendor_id"] == guest["user"]["vendor_id"] for item in audit.json()["items"]))
+        self.assertEqual(dashboard.json()["total_vendors"], 1)
+
+        stolen_detail = self.client.get(
+            f"/api/admin/submissions/{other_submission_id}",
+            headers=self._auth(token),
+        )
+        stolen_document = self.client.get(
+            f"/api/admin/documents/{other_document_id}/url",
+            headers=self._auth(token),
+        )
+        stolen_review = self.client.post(
+            f"/api/admin/submissions/{other_submission_id}/review",
+            headers=self._auth(token),
+            json={"action": "pending", "note": "Should not review another guest packet."},
+        )
+        self.assertEqual(stolen_detail.status_code, 403, stolen_detail.text)
+        self.assertEqual(stolen_document.status_code, 403, stolen_document.text)
+        self.assertEqual(stolen_review.status_code, 403, stolen_review.text)
+
+        seeded = self.client.get(
+            "/api/admin/submissions/7c039864-246a-4e42-b2b4-4c564bd481fa",
+            headers=self._auth(token),
+        )
+        self.assertIn(seeded.status_code, {403, 404})
+
+    def test_guest_reviewer_can_request_corrections_and_vendor_sees_remarks(self) -> None:
         guest = self._create_guest()
         token = guest["access_token"]
-        created = self._submit(token)
+        form = _unique_form()
+        created = self._submit(token, form)
         self.assertEqual(created.status_code, 202, created.text)
         current = self.client.get("/api/vendor/submissions/current", headers=self._auth(token))
-        document_id = current.json()["documents"][0]["id"]
         submission_id = current.json()["id"]
-        paths = [
-            "/api/admin/dashboard",
-            "/api/admin/submissions",
-            f"/api/admin/submissions/{submission_id}",
-            "/api/admin/audit",
-            "/api/admin/vendors",
-            f"/api/admin/documents/{document_id}/url",
-        ]
-        for path in paths:
-            with self.subTest(path=path):
-                response = self.client.get(path, headers=self._auth(token))
-                self.assertEqual(response.status_code, 403, response.text)
-                self.assertEqual(response.json()["error"]["code"], "FORBIDDEN")
+        version = current.json()["version"]
+        self._mark_pending(submission_id, guest["user"]["vendor_id"])
+
+        review = self.client.post(
+            f"/api/admin/submissions/{submission_id}/review",
+            headers=self._auth(token),
+            json={"action": "pending", "note": "Please correct the registered address and resubmit."},
+        )
+        self.assertEqual(review.status_code, 200, review.text)
+        self.assertEqual(review.json()["status"], "pending")
+        self.assertIn("Please correct the registered address", review.json()["vendor_message"])
+
+        vendor_view = self.client.get("/api/vendor/submissions/current", headers=self._auth(token))
+        self.assertEqual(vendor_view.status_code, 200, vendor_view.text)
+        self.assertEqual(vendor_view.json()["status"], "pending")
+        self.assertIn("Please correct the registered address", vendor_view.json()["vendor_message"])
+
+        retry = self.client.post(
+            f"/api/vendor/submissions/{submission_id}/resubmit",
+            headers={"Authorization": f"Bearer {token}", "Idempotency-Key": str(uuid.uuid4())},
+            data=form,
+            files=_files(),
+        )
+        self.assertEqual(retry.status_code, 202, retry.text)
+        self.assertEqual(retry.json()["version"], version + 1)
+        latest = self.client.get("/api/vendor/submissions/current", headers=self._auth(token))
+        self.assertEqual(latest.json()["status"], "queued")
+        history = self.client.get("/api/vendor/submissions", headers=self._auth(token))
+        self.assertGreaterEqual(history.json()["total"], 2)
+        admin_history = self.client.get("/api/admin/submissions", headers=self._auth(token))
+        self.assertGreaterEqual(admin_history.json()["total"], 2)
+
+        latest_id = latest.json()["id"]
+        self._mark_pending(latest_id, guest["user"]["vendor_id"])
+        approved = self.client.post(
+            f"/api/admin/submissions/{latest_id}/review",
+            headers=self._auth(token),
+            json={"action": "approve", "note": "Corrected packet accepted for the reviewer demo."},
+        )
+        self.assertEqual(approved.status_code, 200, approved.text)
+        self.assertEqual(approved.json()["status"], "approved")
+        vendor_approved = self.client.get("/api/vendor/submissions/current", headers=self._auth(token))
+        self.assertEqual(vendor_approved.status_code, 200, vendor_approved.text)
+        self.assertEqual(vendor_approved.json()["status"], "approved")
+        self.assertIn("approved", (vendor_approved.json().get("vendor_message") or "").lower())
 
     def test_guest_can_upload_check_status_and_resubmit(self) -> None:
         guest = self._create_guest()
