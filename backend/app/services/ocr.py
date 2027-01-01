@@ -31,6 +31,10 @@ class OcrError(Exception):
     """Raised when Tesseract is missing or OCR cannot complete."""
 
 
+class OcrTimeoutError(OcrError):
+    """Raised when a Tesseract subprocess exceeds the per-attempt timeout."""
+
+
 @dataclass(frozen=True)
 class OcrResult:
     text: str
@@ -128,8 +132,14 @@ def _ocr_once(image: Image.Image, psm: int) -> tuple[str, float, int]:
             timeout=_timeout(),
             output_type=pytesseract.Output.DICT,
         )
+    except subprocess.TimeoutExpired as exc:
+        raise OcrTimeoutError("OCR timed out.") from exc
+    except pytesseract.TesseractError as exc:
+        raise OcrError("OCR failed.") from exc
     except RuntimeError as exc:
-        raise OcrError("OCR timed out.") from exc
+        if "timeout" in str(exc).lower():
+            raise OcrTimeoutError("OCR timed out.") from exc
+        raise OcrError("OCR failed.") from exc
     except Exception as exc:
         raise OcrError("OCR failed.") from exc
 
@@ -166,6 +176,7 @@ def ocr_image(
     image = to_ocr_image(content)
     attempts = 0
     best: OcrResult | None = None
+    execution_timed_out = False
 
     def consider(result: OcrResult) -> None:
         nonlocal best
@@ -173,7 +184,7 @@ def ocr_image(
             best = result
 
     def run(rotation: int, psm: int) -> OcrResult | None:
-        nonlocal attempts
+        nonlocal attempts, execution_timed_out
         attempts += 1
         logger.info(
             "ocr_start file_type=%s page=%s attempt=%s",
@@ -193,6 +204,8 @@ def ocr_image(
                 type(exc).__name__,
                 redact_text(str(exc)),
             )
+            if isinstance(exc, OcrTimeoutError):
+                execution_timed_out = True
             return None
         duration_ms = int((time.perf_counter() - started) * 1000)
         logger.info(
@@ -215,27 +228,32 @@ def ocr_image(
 
     first = run(0, 6)
     current = first
-    timed_out = first is None
-    insufficient = first is None or first.char_count < MIN_PSM_CHARS
-    if (timed_out or insufficient) and attempts < 5:
-        current = run(0, 4)
-    if (
-        current is not None
-        and current.char_count >= MIN_PSM_CHARS
-        and current.mean_confidence >= LOW_CONFIDENCE
-    ):
-        return current
-
-    for rotation in (90, 180, 270):
-        if attempts >= 5:
-            break
-        rotated = run(rotation, 6)
+    if not execution_timed_out:
+        timed_out = first is None
+        insufficient = first is None or first.char_count < MIN_PSM_CHARS
+        if (timed_out or insufficient) and attempts < 5:
+            current = run(0, 4)
         if (
-            rotated is not None
-            and rotated.char_count >= MIN_PSM_CHARS
-            and rotated.mean_confidence >= LOW_CONFIDENCE
+            not execution_timed_out
+            and current is not None
+            and current.char_count >= MIN_PSM_CHARS
+            and current.mean_confidence >= LOW_CONFIDENCE
         ):
-            return rotated
+            return current
+
+        if not execution_timed_out:
+            for rotation in (90, 180, 270):
+                if attempts >= 5:
+                    break
+                rotated = run(rotation, 6)
+                if execution_timed_out:
+                    break
+                if (
+                    rotated is not None
+                    and rotated.char_count >= MIN_PSM_CHARS
+                    and rotated.mean_confidence >= LOW_CONFIDENCE
+                ):
+                    return rotated
 
     if best is None:
         logger.info(
