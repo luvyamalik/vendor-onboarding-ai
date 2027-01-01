@@ -419,20 +419,46 @@ class ExtractionUnitTests(unittest.TestCase):
         self.assertEqual(parsed.classification_confidence, 1.0)
         self.assertEqual(parsed.pan.value if parsed.pan else None, DUMMY_PAN)
 
-    def test_groq_http_429_retries_once(self) -> None:
+    def test_groq_http_429_recovers_after_retry(self) -> None:
+        client = GroqClient()
+        client.api_key = "test-key"
+        calls = {"n": 0}
+        success = (
+            '{"document_type":"pan_card","classification_confidence":0.96,'
+            f'"legal_name":{{"value":"{DUMMY_NAME}","confidence":0.94,"page_number":1}},'
+            f'"pan":{{"value":"{DUMMY_PAN}","confidence":0.95,"page_number":1}}}}'
+        )
+
+        def fake_post(*_args, **_kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return _FakeResponse(429, "rate limited", headers={"Retry-After": "2"})
+            return _FakeResponse(200, success)
+
+        with patch("app.services.extraction.httpx.post", side_effect=fake_post):
+            with patch("app.services.extraction.time.sleep") as slept:
+                parsed = client.interpret("pan_card", "PAN AABCT1234C")
+        self.assertEqual(calls["n"], 2)
+        self.assertEqual(parsed.pan.value if parsed.pan else None, DUMMY_PAN)
+        slept.assert_called_once_with(2.0)
+
+    def test_groq_http_429_fails_after_retry_exhaustion(self) -> None:
         client = GroqClient()
         client.api_key = "test-key"
         calls = {"n": 0}
 
         def fake_post(*_args, **_kwargs):
             calls["n"] += 1
-            return _FakeResponse(429, "rate limited", headers={"Retry-After": "2"})
+            return _FakeResponse(429, "rate limited")
 
         with patch("app.services.extraction.httpx.post", side_effect=fake_post):
-            with patch("app.services.extraction.time.sleep"):
-                with self.assertRaises(ExtractionError):
+            with patch("app.services.extraction.time.sleep") as slept:
+                with self.assertRaises(ExtractionError) as raised:
                     client.interpret("pan_card", "PAN AABCT1234C")
-        self.assertEqual(calls["n"], 2)
+        self.assertEqual(raised.exception.code, "EXTRACTION_FAILED")
+        self.assertEqual(calls["n"], 4)
+        self.assertEqual(slept.call_count, 3)
+        slept.assert_called_with(8.0)
 
     def test_invalid_groq_api_key_fails_closed(self) -> None:
         client = GroqClient()

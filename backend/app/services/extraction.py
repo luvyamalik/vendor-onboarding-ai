@@ -386,7 +386,9 @@ class GroqClient:
         deadline: float | None = None,
     ) -> Any:
         last_error: Exception | None = None
-        for attempt in range(2):
+        attempt = 0
+        rate_limit_retries = 0
+        while attempt < 2:
             try:
                 call_timeout = bounded_timeout(timeout, deadline)
                 raw = normalize_groq_payload(self._post_once(payload, call_timeout))
@@ -399,22 +401,30 @@ class GroqClient:
                     or attempt == 1
                 ):
                     raise
+                attempt += 1
                 continue
             except httpx.HTTPStatusError as exc:
                 last_error = exc
-                if exc.response is not None and exc.response.status_code == 429 and attempt == 0:
+                if (
+                    exc.response is not None
+                    and exc.response.status_code == 429
+                    and rate_limit_retries < 3
+                ):
                     retry_after = exc.response.headers.get("Retry-After")
                     delay = 8.0
                     if retry_after:
                         try:
-                            delay = min(20.0, max(2.0, float(retry_after)))
+                            parsed = float(retry_after)
                         except ValueError:
-                            delay = 8.0
+                            parsed = None
+                        if parsed is not None and parsed >= 0:
+                            delay = parsed
                     if deadline is not None:
                         remaining = remaining_seconds(deadline)
                         if remaining <= 0 or delay >= remaining:
                             raise ExtractionError("DOCUMENT_TIMEOUT", DOCUMENT_TIMEOUT_MESSAGE) from exc
                     time.sleep(delay)
+                    rate_limit_retries += 1
                     continue
                 break
             except (
@@ -431,6 +441,7 @@ class GroqClient:
                 if deadline is not None and remaining_seconds(deadline) <= 0:
                     raise ExtractionError("DOCUMENT_TIMEOUT", DOCUMENT_TIMEOUT_MESSAGE) from exc
                 if attempt == 0:
+                    attempt += 1
                     continue
                 break
         raise ExtractionError("EXTRACTION_FAILED", failure_message) from last_error
