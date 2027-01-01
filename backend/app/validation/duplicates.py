@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from app.guest import is_demo_reviewer, vendor_is_guest
 from app.validation.formats import account_digits, normalize_identifier
 from app.validation.models import CheckResult, DuplicateMatch, ValidationPacket
 from app.validation.names import compare_names
@@ -146,22 +147,43 @@ def _row_value(row: Any, key: str, index: int) -> Any:
     return row[index]
 
 
+def _optional_row_value(row: Any, key: str, index: int) -> Any:
+    if isinstance(row, dict):
+        return row.get(key)
+    if isinstance(row, (list, tuple)) and len(row) > index:
+        return row[index]
+    return None
+
+
+def _other_vendor_is_guest(row: Any, vendor_id: str, email_index: int, role_index: int) -> bool:
+    return is_demo_reviewer(
+        _optional_row_value(row, "email", email_index),
+        _optional_row_value(row, "role", role_index),
+        vendor_id,
+    )
+
+
 def load_duplicate_context(cur: Any, packet: ValidationPacket) -> None:
     vendor_id = str(packet.vendor_id)
+    current_guest = vendor_is_guest(cur, vendor_id)
     pan = normalize_identifier(str(packet.form.get("pan") or ""))
     gstin = normalize_identifier(str(packet.form.get("gstin") or ""))
     cin = normalize_identifier(str(packet.form.get("cin") or ""))
     account = account_digits(str(packet.form.get("account_number") or packet.form.get("bank_account_number") or ""))
     cur.execute(
         """
-        SELECT vendor_id, legal_name, pan, gstin, cin, bank_account_number
-        FROM vendor_master
-        WHERE vendor_id <> %s
+        SELECT vm.vendor_id, vm.legal_name, vm.pan, vm.gstin, vm.cin, vm.bank_account_number,
+               u.email, u.role
+        FROM vendor_master vm
+        LEFT JOIN users u ON u.vendor_id = vm.vendor_id
+        WHERE vm.vendor_id <> %s
         """,
         (vendor_id,),
     )
     for row in cur.fetchall():
         master_vendor = str(_row_value(row, "vendor_id", 0))
+        if current_guest and _other_vendor_is_guest(row, master_vendor, 6, 7):
+            continue
         packet.master_names.append((master_vendor, _row_value(row, "legal_name", 1)))
         mapping = {
             "pan": (pan, normalize_identifier(_row_value(row, "pan", 2))),
@@ -177,16 +199,19 @@ def load_duplicate_context(cur: Any, packet: ValidationPacket) -> None:
 
     cur.execute(
         """
-        SELECT vendor_id, id, submitted_legal_name, submitted_pan, submitted_gstin,
-               submitted_cin, submitted_account_number
-        FROM submissions
-        WHERE vendor_id <> %s
-          AND status = ANY(%s)
+        SELECT s.vendor_id, s.id, s.submitted_legal_name, s.submitted_pan, s.submitted_gstin,
+               s.submitted_cin, s.submitted_account_number, u.email, u.role
+        FROM submissions s
+        LEFT JOIN users u ON u.vendor_id = s.vendor_id
+        WHERE s.vendor_id <> %s
+          AND s.status = ANY(%s)
         """,
         (vendor_id, list(IN_FLIGHT_STATUSES)),
     )
     for row in cur.fetchall():
         other_vendor = str(_row_value(row, "vendor_id", 0))
+        if current_guest and _other_vendor_is_guest(row, other_vendor, 7, 8):
+            continue
         submission_id = str(_row_value(row, "id", 1))
         packet.inflight_names.append((other_vendor, submission_id, _row_value(row, "submitted_legal_name", 2)))
         mapping = {

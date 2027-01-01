@@ -58,6 +58,26 @@ def is_demo_reviewer(email: str | None, role: str | None, vendor_id: Any) -> boo
     return role == "vendor" and vendor_id is not None and is_guest_email(email)
 
 
+def vendor_is_guest(cur: Any, vendor_id: Any) -> bool:
+    """Return True when the vendor belongs to a public demo guest session."""
+    if vendor_id is None:
+        return False
+    cur.execute(
+        """
+        SELECT email, role, vendor_id
+        FROM users
+        WHERE vendor_id = %s
+        """,
+        (str(vendor_id),),
+    )
+    row = cur.fetchone()
+    if row is None:
+        return False
+    if isinstance(row, dict):
+        return is_demo_reviewer(row.get("email"), row.get("role"), row.get("vendor_id"))
+    return is_demo_reviewer(row[0], row[1], row[2])
+
+
 def create_guest_vendor_user() -> dict[str, Any]:
     """Insert a unique vendor and vendor user. Never creates an admin."""
     user_id = uuid.uuid4()

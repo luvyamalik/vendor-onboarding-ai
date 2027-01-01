@@ -413,7 +413,7 @@ def _create_uploading_submission(
             if vendor is None:
                 raise IntakeError(404, "NOT_FOUND", "Vendor record was not found.")
             cur.execute("SELECT vendor_id FROM vendor_master WHERE vendor_id = %s", (vendor_id,))
-            if cur.fetchone() is not None:
+            if vendor.get("current_status") == "approved" or cur.fetchone() is not None:
                 raise IntakeError(
                     409,
                     "VENDOR_ALREADY_APPROVED",

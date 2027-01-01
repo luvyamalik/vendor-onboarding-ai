@@ -10,6 +10,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.db import get_connection
+from app.guest import vendor_is_guest
 from app.services.audit import hash_identifier, mask_account, mask_identifier, write_audit_event
 from app.services.jobs import lock_owned_job
 from app.validation.decision import decide
@@ -175,6 +176,8 @@ def existing_master_conflict(cur: Any, vendor_id: Any, values: dict[str, str]) -
     row = cur.fetchone()
     if not row:
         return None
+    if vendor_is_guest(cur, vendor_id) and vendor_is_guest(cur, row["vendor_id"]):
+        return None
     if row["pan"] == values["pan"]:
         return str(row["vendor_id"]), "pan", values["pan"]
     if row["gstin"] == values["gstin"]:
@@ -222,6 +225,8 @@ def persist_validation(
                     )
                     if cur.fetchone() is not None:
                         result = mark_already_approved(result)
+                    elif vendor_is_guest(cur, submission["vendor_id"]):
+                        pass
                     else:
                         try:
                             cur.execute(

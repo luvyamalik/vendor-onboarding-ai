@@ -13,7 +13,7 @@ from psycopg.types.json import Jsonb
 
 from app.db import DatabaseUnavailable, get_connection
 from app.deps import AuthUser
-from app.guest import is_demo_reviewer
+from app.guest import is_demo_reviewer, vendor_is_guest
 from app.services.audit import hash_identifier, mask_account, mask_identifier, write_audit_event
 from app.services.jobs import job_timeout_seconds
 from app.validation.persistence import (
@@ -790,26 +790,27 @@ def _approve_override(cur: Any, submission: dict[str, Any], user: AuthUser, note
     cur.execute("SELECT vendor_id FROM vendor_master WHERE vendor_id = %s FOR UPDATE", (submission["vendor_id"],))
     if cur.fetchone() is not None:
         raise AdminError(409, "CONFLICT", "This vendor is already approved.")
-    cur.execute(
-        """
-        INSERT INTO vendor_master (
-            vendor_id, legal_name, pan, gstin, cin, bank_account_number,
-            ifsc, registered_address, source_submission_id, approved_by
+    if not vendor_is_guest(cur, submission["vendor_id"]):
+        cur.execute(
+            """
+            INSERT INTO vendor_master (
+                vendor_id, legal_name, pan, gstin, cin, bank_account_number,
+                ifsc, registered_address, source_submission_id, approved_by
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'admin')
+            """,
+            (
+                submission["vendor_id"],
+                values["legal_name"],
+                values["pan"],
+                values["gstin"],
+                values["cin"],
+                values["bank_account_number"],
+                values["ifsc"],
+                values["registered_address"],
+                submission["id"],
+            ),
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'admin')
-        """,
-        (
-            submission["vendor_id"],
-            values["legal_name"],
-            values["pan"],
-            values["gstin"],
-            values["cin"],
-            values["bank_account_number"],
-            values["ifsc"],
-            values["registered_address"],
-            submission["id"],
-        ),
-    )
     _write_admin_decision(
         cur,
         submission,

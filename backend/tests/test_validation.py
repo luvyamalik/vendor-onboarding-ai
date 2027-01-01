@@ -723,7 +723,13 @@ class _FakeCursor:
         self._rows: list[dict] = []
 
     def execute(self, sql: str, params: object = None) -> None:
+        if "FROM users" in sql:
+            self._rows = []
+            return
         self._rows = self.master_rows if "vendor_master" in sql else self.inflight_rows
+
+    def fetchone(self) -> dict | None:
+        return None
 
     def fetchall(self) -> list[dict]:
         return self._rows
@@ -1227,6 +1233,236 @@ class ValidationPersistenceRemediationTests(unittest.TestCase):
         self.assertNotIn(APEX_PAN, json.dumps(payload))
         self.assertEqual(row["correction_fields"], [])
         self.assertFalse(row["needs_human_review"])
+
+
+class GuestDuplicateIsolationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        if not os.environ.get("DATABASE_URL", "").strip():
+            raise unittest.SkipTest("DATABASE_URL must be set for guest duplicate tests")
+
+    def _identity(self) -> tuple[str, str, str, str, str]:
+        seed = uuid.uuid4()
+        pan = f"GACCT{seed.int % 10000:04d}C"
+        return (
+            pan,
+            _gstin_for(pan),
+            f"U25190MH2018PTC{seed.int % 1000000:06d}",
+            f"Guest Demo {seed.hex[:8].upper()} Private Limited",
+            f"{seed.int % 10**12:012d}",
+        )
+
+    def _insert_vendor_user(self, *, guest: bool) -> tuple[uuid.UUID, uuid.UUID]:
+        vendor_id = uuid.uuid4()
+        user_id = uuid.uuid4()
+        email = f"guest.{user_id.hex}@demo.guest" if guest else f"real.{user_id.hex}@test.local"
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("INSERT INTO vendors (id) VALUES (%s)", (vendor_id,))
+                cur.execute(
+                    """
+                    INSERT INTO users (id, email, password_hash, role, vendor_id)
+                    VALUES (%s, %s, %s, 'vendor', %s)
+                    """,
+                    (user_id, email, hash_password("GuestDupTest#2026"), vendor_id),
+                )
+            conn.commit()
+        return vendor_id, user_id
+
+    def _insert_submission(
+        self,
+        vendor_id: uuid.UUID,
+        user_id: uuid.UUID,
+        pan: str,
+        gstin: str,
+        cin: str,
+        legal_name: str,
+        account: str,
+        status: str = "processing",
+    ) -> uuid.UUID:
+        submission_id = uuid.uuid4()
+        form = _form(
+            pan=pan,
+            gstin=gstin,
+            cin=cin,
+            legal_name=legal_name,
+            account_holder_name=legal_name,
+            account_number=account,
+        )
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO submissions (
+                        id, vendor_id, version, status, processing_stage, form_payload,
+                        submitted_legal_name, submitted_pan, submitted_gstin, submitted_cin,
+                        submitted_account_number, submitted_by
+                    )
+                    VALUES (%s, %s, 1, %s, 'validating', %s::jsonb, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        submission_id,
+                        vendor_id,
+                        status,
+                        json.dumps(form),
+                        legal_name,
+                        pan,
+                        gstin,
+                        cin,
+                        account,
+                        user_id,
+                    ),
+                )
+            conn.commit()
+        return submission_id
+
+    def _insert_docs_and_extraction(
+        self,
+        submission_id: uuid.UUID,
+        pan: str,
+        gstin: str,
+        cin: str,
+        legal_name: str,
+        account: str,
+    ) -> None:
+        ValidationPersistenceTests._insert_docs_and_extraction(
+            self, submission_id, pan, gstin, cin, legal_name=legal_name, account=account
+        )
+
+    def test_same_demo_package_works_across_two_guest_sessions(self) -> None:
+        pan, gstin, cin, legal_name, account = self._identity()
+        first_vendor, first_user = self._insert_vendor_user(guest=True)
+        first_submission = self._insert_submission(
+            first_vendor, first_user, pan, gstin, cin, legal_name, account
+        )
+        self._insert_docs_and_extraction(first_submission, pan, gstin, cin, legal_name, account)
+        first = persist_validation(first_submission)
+        self.assertEqual(first.decision, "approved")
+        with get_connection() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute(
+                    """
+                    INSERT INTO vendor_master (
+                        vendor_id, legal_name, pan, gstin, cin, bank_account_number,
+                        ifsc, registered_address, source_submission_id, approved_by
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'admin')
+                    """,
+                    (first_vendor, legal_name, pan, gstin, cin, account, IFSC, ADDRESS, first_submission),
+                )
+            conn.commit()
+
+        second_vendor, second_user = self._insert_vendor_user(guest=True)
+        second_submission = self._insert_submission(
+            second_vendor, second_user, pan, gstin, cin, legal_name, account
+        )
+        self._insert_docs_and_extraction(second_submission, pan, gstin, cin, legal_name, account)
+        packet = ValidationPacket(
+            vendor_id=second_vendor,
+            submission_id=second_submission,
+            attempt=1,
+            form=_form(
+                pan=pan,
+                gstin=gstin,
+                cin=cin,
+                legal_name=legal_name,
+                account_holder_name=legal_name,
+                account_number=account,
+            ),
+            documents=["pan_card", "gst_certificate", "incorporation_certificate", "bank_proof"],
+            extractions={},
+        )
+        with get_connection() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                load_duplicate_context(cur, packet)
+                cur.execute("SELECT COUNT(*) AS n FROM vendor_master WHERE vendor_id = %s", (first_vendor,))
+                leftover = cur.fetchone()["n"]
+        self.assertEqual(leftover, 1)
+        self.assertFalse(any(match.field_name in {"pan", "gstin", "cin"} for match in packet.master_matches))
+        second = persist_validation(second_submission)
+        self.assertNotEqual(second.decision, "rejected")
+        self.assertFalse(
+            any(check.check_code == "DUPLICATE_CONFIRMED" and check.status == "fail" for check in second.checks)
+        )
+        with get_connection() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                cur.execute("SELECT COUNT(*) AS n FROM vendor_master WHERE vendor_id = %s", (second_vendor,))
+                created = cur.fetchone()["n"]
+        self.assertEqual(created, 0)
+
+    def test_guest_submission_still_detects_real_vendor_duplicate(self) -> None:
+        guest_vendor, guest_user = self._insert_vendor_user(guest=True)
+        submission_id = self._insert_submission(
+            guest_vendor, guest_user, APEX_PAN, APEX_GSTIN, APEX_CIN, NAME, ACCOUNT
+        )
+        packet = ValidationPacket(
+            vendor_id=guest_vendor,
+            submission_id=submission_id,
+            attempt=1,
+            form=_form(pan=APEX_PAN, gstin=APEX_GSTIN, cin=APEX_CIN),
+            documents=["pan_card", "gst_certificate", "incorporation_certificate", "bank_proof"],
+            extractions={},
+        )
+        with get_connection() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                load_duplicate_context(cur, packet)
+        self.assertTrue(any(match.field_name == "pan" for match in packet.master_matches))
+        self._insert_docs_and_extraction(
+            submission_id, APEX_PAN, APEX_GSTIN, APEX_CIN, legal_name=NAME, account=ACCOUNT
+        )
+        result = persist_validation(submission_id)
+        self.assertEqual(result.decision, "rejected")
+        self.assertTrue(
+            any(check.check_code == "DUPLICATE_CONFIRMED" and check.status == "fail" for check in result.checks)
+        )
+
+    def test_real_vendor_duplicate_checks_remain_unchanged(self) -> None:
+        pan, gstin, cin, legal_name, account = self._identity()
+        first_vendor, first_user = self._insert_vendor_user(guest=False)
+        first_submission = self._insert_submission(
+            first_vendor, first_user, pan, gstin, cin, legal_name, account
+        )
+        self._insert_docs_and_extraction(first_submission, pan, gstin, cin, legal_name, account)
+        self.assertEqual(persist_validation(first_submission).decision, "approved")
+
+        second_vendor, second_user = self._insert_vendor_user(guest=False)
+        second_submission = self._insert_submission(
+            second_vendor,
+            second_user,
+            pan,
+            gstin,
+            cin,
+            f"{legal_name} Other",
+            f"{(int(account) + 1) % 10**12:012d}",
+        )
+        packet = ValidationPacket(
+            vendor_id=second_vendor,
+            submission_id=second_submission,
+            attempt=1,
+            form=_form(pan=pan, gstin=gstin, cin=cin, legal_name=f"{legal_name} Other"),
+            documents=["pan_card", "gst_certificate", "incorporation_certificate", "bank_proof"],
+            extractions={},
+        )
+        with get_connection() as conn:
+            with conn.cursor(row_factory=dict_row) as cur:
+                load_duplicate_context(cur, packet)
+                cur.execute("SELECT pan FROM vendor_master WHERE vendor_id = %s", (first_vendor,))
+                master = cur.fetchone()
+        self.assertEqual(master["pan"], pan)
+        self.assertTrue(any(match.field_name == "pan" for match in packet.master_matches))
+        self._insert_docs_and_extraction(
+            second_submission,
+            pan,
+            gstin,
+            cin,
+            legal_name=f"{legal_name} Other",
+            account=f"{(int(account) + 1) % 10**12:012d}",
+        )
+        result = persist_validation(second_submission)
+        self.assertEqual(result.decision, "rejected")
+        self.assertTrue(
+            any(check.check_code == "DUPLICATE_CONFIRMED" and check.status == "fail" for check in result.checks)
+        )
 
 
 if __name__ == "__main__":

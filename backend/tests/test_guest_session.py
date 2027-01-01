@@ -389,6 +389,16 @@ class GuestSessionTests(unittest.TestCase):
         self.assertEqual(vendor_approved.json()["status"], "approved")
         self.assertIn("approved", (vendor_approved.json().get("vendor_message") or "").lower())
 
+    def test_same_demo_package_can_be_submitted_by_two_guest_sessions(self) -> None:
+        form = _unique_form()
+        first = self._create_guest()
+        second = self._create_guest()
+        first_submit = self._submit(first["access_token"], form)
+        second_submit = self._submit(second["access_token"], form)
+        self.assertEqual(first_submit.status_code, 202, first_submit.text)
+        self.assertEqual(second_submit.status_code, 202, second_submit.text)
+        self.assertNotEqual(first["user"]["vendor_id"], second["user"]["vendor_id"])
+
     def test_guest_can_upload_check_status_and_resubmit(self) -> None:
         guest = self._create_guest()
         token = guest["access_token"]
